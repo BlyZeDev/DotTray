@@ -32,7 +32,7 @@ internal sealed class DirectDevice : IDisposable
     private readonly LruCache<TextInfo, ResolvedFont> _fonts;
     private readonly LruCache<DirectImage, nint> _bitmaps;
 
-    private int referenceCount;
+    private bool disposed;
 
     public bool IsLost { get; private set; }
 
@@ -57,22 +57,6 @@ internal sealed class DirectDevice : IDisposable
         _userCollections = new LruCache<UserFont, IDWriteFontCollection>(UserFontCacheCapacity, onRemoved: static (_, collection) => Com.Release(collection));
         _fonts = new LruCache<TextInfo, ResolvedFont>(FontCacheCapacity, onRemoved: static (_, font) => Com.Release(font.Format));
         _bitmaps = new LruCache<DirectImage, nint>(BitmapCacheCapacity, onRemoved: static (_, bitmap) => Marshal.Release(bitmap));
-
-        referenceCount = 1;
-    }
-
-    public DirectDevice Retain()
-    {
-        int current;
-
-        do
-        {
-            current = Volatile.Read(ref referenceCount);
-            ObjectDisposedException.ThrowIf(current <= 0, this);
-        }
-        while (Interlocked.CompareExchange(ref referenceCount, current + 1, current) != current);
-
-        return this;
     }
 
     public bool TryMarkLost(int hr)
@@ -125,18 +109,45 @@ internal sealed class DirectDevice : IDisposable
         }
     }
 
-    public (IDCompositionTarget Target, IDCompositionVisual Visual) CreateComposition(nint hWnd, IDXGISwapChain1 swapChain)
+    public PopupVisual CreatePopupVisual(nint hWnd, IDXGISwapChain1 swapChain)
     {
         ThrowIfDisposed();
 
-        _compositionDevice.CreateTargetForHwnd(hWnd, 1, out var target);
-        _compositionDevice.CreateVisual(out var visual);
+        return new PopupVisual(_compositionDevice, hWnd, swapChain);
+    }
 
-        visual.SetContent(swapChain);
-        target.SetRoot(visual);
-        _compositionDevice.Commit();
+    public unsafe nint CreateBitmap(ReadOnlySpan<byte> premultipliedBgra, int width, int height, float dpi)
+    {
+        ThrowIfDisposed();
 
-        return (target, visual);
+        var properties = new BitmapProperties
+        {
+            Format = PInvoke.DXGI_FORMAT_B8G8R8A8_UNORM,
+            AlphaMode = PInvoke.D2D1_ALPHA_MODE_PREMULTIPLIED,
+            DpiX = dpi,
+            DpiY = dpi
+        };
+
+        nint bitmap;
+
+        fixed (byte* pixels = premultipliedBgra)
+        {
+            _resourceContext.CreateBitmap(new SizeU
+            {
+                Width = (uint)width,
+                Height = (uint)height
+            }, (nint)pixels, (uint)width * 4, in properties, out bitmap);
+        }
+
+        return bitmap;
+    }
+
+    public ID2D1RoundedRectangleGeometry CreateRoundedRectangleGeometry(in RoundedRectF roundedRectangle)
+    {
+        ThrowIfDisposed();
+
+        _d2dFactory.CreateRoundedRectangleGeometry(in roundedRectangle, out var geometry);
+        return geometry;
     }
 
     public ID2D1Brush CreateSolidBrush(Rgba color)
@@ -274,7 +285,9 @@ internal sealed class DirectDevice : IDisposable
         layout.GetMetrics(out var metrics);
 
         var lineBox = new RectF(metrics.Left, metrics.Top, metrics.Width, metrics.Height);
-        if (capHeight is not { } cap) return lineBox;
+        if (!capHeight.HasValue) return lineBox;
+
+        var cap = capHeight.Value;
 
         var lines = stackalloc LineMetrics[MaxBrushLines];
         if (layout.GetLineMetrics(lines, MaxBrushLines, out var count) < 0 || count == 0) return lineBox;
@@ -323,7 +336,8 @@ internal sealed class DirectDevice : IDisposable
 
     public void Dispose()
     {
-        if (Interlocked.Decrement(ref referenceCount) != 0) return;
+        if (disposed) return;
+        disposed = true;
 
         _fonts.Clear();
         _userCollections.Clear();
@@ -460,7 +474,7 @@ internal sealed class DirectDevice : IDisposable
         }
     }
 
-    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(Volatile.Read(ref referenceCount) <= 0, this);
+    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(disposed, this);
 
     private static bool IsDeviceLoss(int hr) => (uint)hr is
         PInvoke.DXGI_ERROR_DEVICE_REMOVED or

@@ -110,15 +110,15 @@ internal partial interface IDWriteTextFormat
 [Guid("53737037-6d14-410b-9bfe-0b182bb70961")]
 internal partial interface IDWriteTextLayout : IDWriteTextFormat
 {
-    void SetMaxWidth(float maxWidth);
-    void SetMaxHeight(float maxHeight);
+    void SetMaxWidth_Unbound();
+    void SetMaxHeight_Unbound();
     void SetFontCollection_Unbound();
     void SetFontFamilyName_Unbound();
     void SetFontWeight_Unbound();
     void SetFontStyle_Unbound();
     void SetFontStretch_Unbound();
     void SetFontSize_Unbound();
-    void SetUnderline_Unbound();
+    void SetUnderline([MarshalAs(UnmanagedType.Bool)] bool hasUnderline, TextRange textRange);
     void SetStrikethrough_Unbound();
     void SetDrawingEffect_Unbound();
     void SetInlineObject_Unbound();

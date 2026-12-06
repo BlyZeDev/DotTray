@@ -6,7 +6,7 @@ internal static class PopupNavigation
     {
         for (var i = 0; i < items.Length; i++)
         {
-            if (!items[i].Item.IgnoreInteraction) return i;
+            if (items[i].Interactive is not null) return i;
         }
 
         return -1;
@@ -16,7 +16,7 @@ internal static class PopupNavigation
     {
         for (var i = items.Length - 1; i >= 0; i--)
         {
-            if (!items[i].Item.IgnoreInteraction) return i;
+            if (items[i].Interactive is not null) return i;
         }
 
         return -1;
@@ -33,7 +33,7 @@ internal static class PopupNavigation
         {
             var index = (((current + direction * step) % length) + length) % length;
 
-            if (!items[index].Item.IgnoreInteraction) return index;
+            if (items[index].Interactive is not null) return index;
         }
 
         return -1;

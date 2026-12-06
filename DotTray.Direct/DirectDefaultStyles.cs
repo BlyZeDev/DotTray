@@ -1,8 +1,10 @@
 ﻿namespace DotTray.Direct;
 
+using DotTray.Direct.Animation;
 using DotTray.Direct.Coloring;
 using DotTray.Direct.Internal;
 using DotTray.Direct.Items;
+using DotTray.Direct.Primitives;
 using System.Diagnostics.CodeAnalysis;
 
 /// <summary>
@@ -11,9 +13,14 @@ using System.Diagnostics.CodeAnalysis;
 public static class DirectDefaultStyles
 {
     /// <summary>
-    /// The default popup window background used for <see cref="DirectPopupMenuHandler.Background"/>
+    /// The default popup window background used for <see cref="PopupMenu.Background"/>
     /// </summary>
     public static IDirectBrush PopupWindowBackground { get; set; }
+
+    /// <summary>
+    /// The default border brush of popup windows used for <see cref="PopupMenu.BorderBrush"/>
+    /// </summary>
+    public static IDirectBrush PopupWindowBorder { get; set; }
 
     /// <summary>
     /// The default item background used for menu items, eg. <see cref="MenuItem.Background"/>
@@ -45,6 +52,27 @@ public static class DirectDefaultStyles
     /// </summary>
     public static IDirectBrush ItemForegroundDisabled { get; set; }
 
+    /// <summary>
+    /// The default shadow of popup windows used for <see cref="PopupMenu.Shadow"/>
+    /// </summary>
+    public static PopupShadow Shadow { get; set; }
+
+    /// <summary>
+    /// The default animation for opening popup windows used for <see cref="PopupMenu.ShowAnimation"/>, <see cref="SystemMenuAnimation.Instance"/> by default
+    /// </summary>
+    /// <remarks>
+    /// This is not changed by <see cref="UseSystem"/>, <see cref="UseLight"/> or <see cref="UseDark"/>
+    /// </remarks>
+    public static IAnimation ShowAnimation { get; set; } = SystemMenuAnimation.Instance;
+
+    /// <summary>
+    /// The default animation for closing popups used for <see cref="PopupMenu.HideAnimation"/>, <see cref="NoAnimation.Instance"/> by default like native menus
+    /// </summary>
+    /// <remarks>
+    /// This is not changed by <see cref="UseSystem"/>, <see cref="UseLight"/> or <see cref="UseDark"/>
+    /// </remarks>
+    public static IAnimation HideAnimation { get; set; } = NoAnimation.Instance;
+
     static DirectDefaultStyles() => UseSystem();
 
     /// <summary>
@@ -52,12 +80,14 @@ public static class DirectDefaultStyles
     /// </summary>
     [MemberNotNull(
         nameof(PopupWindowBackground),
+        nameof(PopupWindowBorder),
         nameof(ItemBackground),
         nameof(ItemForeground),
         nameof(ItemBackgroundHover),
         nameof(ItemForegroundHover),
         nameof(ItemBackgroundDisabled),
-        nameof(ItemForegroundDisabled))]
+        nameof(ItemForegroundDisabled),
+        nameof(Shadow))]
     public static void UseSystem()
     {
         if (PInvoke.ShouldSystemUseDarkMode()) UseDark();
@@ -69,15 +99,18 @@ public static class DirectDefaultStyles
     /// </summary>
     [MemberNotNull(
         nameof(PopupWindowBackground),
+        nameof(PopupWindowBorder),
         nameof(ItemBackground),
         nameof(ItemForeground),
         nameof(ItemBackgroundHover),
         nameof(ItemForegroundHover),
         nameof(ItemBackgroundDisabled),
-        nameof(ItemForegroundDisabled))]
+        nameof(ItemForegroundDisabled),
+        nameof(Shadow))]
     public static void UseLight()
     {
         PopupWindowBackground = new SolidColorBrush(new Rgba(249, 249, 249));
+        PopupWindowBorder = new SolidColorBrush(new Rgba(0, 0, 0, 26));
 
         ItemBackground = SolidColorBrush.Transparent;
         ItemForeground = new SolidColorBrush(new Rgba(31, 31, 31));
@@ -87,6 +120,8 @@ public static class DirectDefaultStyles
 
         ItemBackgroundDisabled = SolidColorBrush.Transparent;
         ItemForegroundDisabled = new SolidColorBrush(new Rgba(160, 160, 160));
+
+        Shadow = new PopupShadow(new Rgba(0, 0, 0, 60), 16f, new PosF(0f, 4f));
     }
 
     /// <summary>
@@ -94,15 +129,18 @@ public static class DirectDefaultStyles
     /// </summary>
     [MemberNotNull(
         nameof(PopupWindowBackground),
+        nameof(PopupWindowBorder),
         nameof(ItemBackground),
         nameof(ItemForeground),
         nameof(ItemBackgroundHover),
         nameof(ItemForegroundHover),
         nameof(ItemBackgroundDisabled),
-        nameof(ItemForegroundDisabled))]
+        nameof(ItemForegroundDisabled),
+        nameof(Shadow))]
     public static void UseDark()
     {
         PopupWindowBackground = new SolidColorBrush(new Rgba(32, 32, 32));
+        PopupWindowBorder = new SolidColorBrush(new Rgba(255, 255, 255, 26));
 
         ItemBackground = SolidColorBrush.Transparent;
         ItemForeground = new SolidColorBrush(new Rgba(243, 243, 243));
@@ -112,5 +150,7 @@ public static class DirectDefaultStyles
 
         ItemBackgroundDisabled = SolidColorBrush.Transparent;
         ItemForegroundDisabled = new SolidColorBrush(new Rgba(118, 118, 118));
+
+        Shadow = new PopupShadow(new Rgba(0, 0, 0, 120), 16f, new PosF(0f, 4f));
     }
 }

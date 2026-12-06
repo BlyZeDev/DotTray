@@ -8,8 +8,6 @@ internal sealed class LruCache<TKey, TValue> where TKey : notnull
     private readonly LinkedList<Entry> _order;
     private readonly Action<TKey, TValue>? _onRemoved;
 
-    public int Count => _nodes.Count;
-
     public int Capacity { get; }
 
     public LruCache(int capacity, Action<TKey, TValue>? onRemoved = null, IEqualityComparer<TKey>? comparer = null)
@@ -72,16 +70,6 @@ internal sealed class LruCache<TKey, TValue> where TKey : notnull
         _nodes[key] = last;
 
         _onRemoved?.Invoke(evicted.Key, evicted.Value);
-    }
-
-    public bool Remove(TKey key)
-    {
-        if (!_nodes.Remove(key, out var node)) return false;
-
-        _order.Remove(node);
-        _onRemoved?.Invoke(key, node.Value.Value);
-
-        return true;
     }
 
     public void Clear()

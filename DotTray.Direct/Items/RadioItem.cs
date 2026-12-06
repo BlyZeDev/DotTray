@@ -1,6 +1,7 @@
 ﻿namespace DotTray.Direct.Items;
 
 using DotTray.Direct.Context;
+using DotTray.Direct.Interaction;
 using DotTray.Direct.Primitives;
 
 /// <summary>
@@ -62,7 +63,7 @@ public class RadioItem : CheckItem
     public RadioItem() { }
 
     /// <inheritdoc/>
-    protected override bool ShouldToggle(ItemInteractedEventArgs args) => !IsChecked && base.ShouldToggle(args);
+    protected override bool ShouldToggle(ItemInteraction interaction) => !IsChecked && base.ShouldToggle(interaction);
 
     /// <summary>
     /// Draws the indicator that is shown while this instance is checked, which is a thick circle around an empty center by default

@@ -14,7 +14,6 @@ internal static partial class PInvoke
     public const uint D2D1_ANTIALIAS_MODE_PER_PRIMITIVE = 0;
     public const uint D2D1_ANTIALIAS_MODE_ALIASED = 1;
     public const uint D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE = 2;
-    public const uint D2D1_DRAW_TEXT_OPTIONS_NONE = 0;
     public const uint D2D1_DRAW_TEXT_OPTIONS_CLIP = 2;
     public const uint D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT = 4;
     public const uint D2D1_CAP_STYLE_ROUND = 2;

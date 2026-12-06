@@ -1,0 +1,32 @@
+﻿namespace DotTray.Direct.Animation;
+
+/// <summary>
+/// Fades the window in when it opens and out when it closes
+/// </summary>
+public sealed class Fade : IAnimation
+{
+    /// <summary>
+    /// The duration of the animation
+    /// </summary>
+    public required TimeSpan Duration
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, TimeSpan.Zero);
+            field = value;
+        }
+    }
+
+    /// <summary>
+    /// The easing this animation uses
+    /// </summary>
+    public required Easing Easing { get; init; }
+
+    /// <inheritdoc/>
+    public void Apply(PopupAnimationContext context)
+    {
+        if (context.Phase is PopupAnimationPhase.Open) context.Opacity.Animate(0f, 1f, Duration, Easing);
+        else context.Opacity.Animate(1f, 0f, Duration, Easing);
+    }
+}

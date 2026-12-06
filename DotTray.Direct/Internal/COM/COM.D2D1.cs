@@ -20,8 +20,7 @@ internal partial interface ID2D1Brush : ID2D1Resource
     void SetOpacity(float opacity);
     [PreserveSig]
     void SetTransform(in Matrix3x2 transform);
-    [PreserveSig]
-    float GetOpacity();
+    void GetOpacity_Unbound();
     void GetTransform_Unbound();
 }
 
@@ -29,8 +28,7 @@ internal partial interface ID2D1Brush : ID2D1Resource
 [Guid("2cd906a9-12e2-11dc-9fed-001143a055f9")]
 internal partial interface ID2D1SolidColorBrush : ID2D1Brush
 {
-    [PreserveSig]
-    void SetColor(in ColorF color);
+    void SetColor_Unbound();
     void GetColor_Unbound();
 }
 
@@ -96,7 +94,7 @@ internal unsafe partial interface ID2D1RenderTarget : ID2D1Resource
     void SetTags_Unbound();
     void GetTags_Unbound();
     void PushLayer_Unbound();
-    void PopLayer_Unbound();
+    void PopLayer();
     void Flush_Unbound();
     void SaveDrawingState_Unbound();
     void RestoreDrawingState_Unbound();
@@ -113,8 +111,7 @@ internal unsafe partial interface ID2D1RenderTarget : ID2D1Resource
     void GetPixelFormat_Unbound();
     [PreserveSig]
     void SetDpi(float dpiX, float dpiY);
-    [PreserveSig]
-    void GetDpi(out float dpiX, out float dpiY);
+    void GetDpi_Unbound();
     void GetSize_Unbound();
     void GetPixelSize_Unbound();
     void GetMaximumBitmapSize_Unbound();
@@ -142,8 +139,7 @@ internal unsafe partial interface ID2D1DeviceContext : ID2D1RenderTarget
     void IsBufferPrecisionSupported_Unbound();
     void GetImageLocalBounds_Unbound();
     void GetImageWorldBounds_Unbound();
-    [PreserveSig]
-    int GetGlyphRunWorldBounds(PointF baselineOrigin, nint glyphRun, uint measuringMode, out RECTF bounds);
+    void GetGlyphRunWorldBounds_Unbound();
     void GetDevice_Unbound();
 
     [PreserveSig]
@@ -162,7 +158,7 @@ internal unsafe partial interface ID2D1DeviceContext : ID2D1RenderTarget
 
     [PreserveSig]
     void DrawBitmapDc(nint bitmap, in RECTF destination, float opacity, uint interpolationMode, nint sourceRect, nint perspectiveTransform);
-    void PushLayerDc_Unbound();
+    void PushLayerDc(in LayerParameters1 layerParameters, nint layer);
     void InvalidateEffectInputRectangle_Unbound();
     void GetEffectInvalidRectangleCount_Unbound();
     void GetEffectInvalidRectangles_Unbound();
@@ -186,7 +182,7 @@ internal partial interface ID2D1Factory
     void ReloadSystemMetrics_Unbound();
     void GetDesktopDpi_Unbound();
     void CreateRectangleGeometry_Unbound();
-    void CreateRoundedRectangleGeometry_Unbound();
+    void CreateRoundedRectangleGeometry(in RoundedRectF roundedRectangle, out ID2D1RoundedRectangleGeometry geometry);
     void CreateEllipseGeometry_Unbound();
     void CreateGeometryGroup_Unbound();
     void CreateTransformedGeometry_Unbound();
@@ -203,8 +199,7 @@ internal partial interface ID2D1StrokeStyle : ID2D1Resource;
 [Guid("2cd906a1-12e2-11dc-9fed-001143a055f9")]
 internal partial interface ID2D1Geometry : ID2D1Resource
 {
-    [PreserveSig]
-    int GetBounds(nint worldTransform, out RECTF bounds);
+    void GetBounds_Unbound();
     void GetWidenedBounds_Unbound();
     void StrokeContainsPoint_Unbound();
     void FillContainsPoint_Unbound();
@@ -230,10 +225,8 @@ internal partial interface ID2D1PathGeometry : ID2D1Geometry
 [Guid("2cd9069f-12e2-11dc-9fed-001143a055f9")]
 internal partial interface ID2D1GeometrySink
 {
-    [PreserveSig]
-    void SetFillMode(uint fillMode);
-    [PreserveSig]
-    void SetSegmentFlags(uint flags);
+    void SetFillMode_Unbound();
+    void SetSegmentFlags_Unbound();
     [PreserveSig]
     void BeginFigure(PointF startPoint, uint figureBegin);
     void AddLines_Unbound();
@@ -245,4 +238,11 @@ internal partial interface ID2D1GeometrySink
 
     [PreserveSig]
     void AddLine(PointF point);
+}
+
+[GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper)]
+[Guid("2cd906a3-12e2-11dc-9fed-001143a055f9")]
+internal partial interface ID2D1RoundedRectangleGeometry : ID2D1Geometry
+{
+    void GetRoundedRect_Unbound();
 }

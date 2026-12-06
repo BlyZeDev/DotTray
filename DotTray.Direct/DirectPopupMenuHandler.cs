@@ -1,6 +1,5 @@
 ﻿namespace DotTray.Direct;
 
-using DotTray.Direct.Coloring;
 using DotTray.Direct.Internal.Popup;
 using DotTray.Direct.Primitives;
 
@@ -9,31 +8,20 @@ using DotTray.Direct.Primitives;
 /// </summary>
 /// <remarks>
 /// One instance can be shared by multiple <see cref="NotifyIcon{THandler}"/> instances, only one popup is open at a time.<br/>
-/// The popups run on a dedicated background thread that is owned by this instance, so <see cref="ItemInteractedEventArgs"/> handlers are invoked on that thread
+/// The popups run on a dedicated background thread that is owned by this instance
 /// </remarks>
 public class DirectPopupMenuHandler : PopupMenuHandler, IDisposable
 {
     private readonly PopupThread _thread;
+    private PopupMenu menu;
 
     /// <summary>
-    /// The <see cref="MenuItemCollection"/> of this instance
+    /// The root menu of this instance
     /// </summary>
-    public MenuItemCollection MenuItems { get; }
-
-    /// <summary>
-    /// The background color of the popup windows, or <see langword="null"/> to inherit from <see cref="DirectDefaultStyles.PopupWindowBackground"/>
-    /// </summary>
-    public IDirectBrush? Background
-    {
-        get;
-        set
-        {
-            if (EqualityComparer<IDirectBrush?>.Default.Equals(field, value)) return;
-
-            field = value;
-            _thread.ForceUpdate();
-        }
-    }
+    /// <remarks>
+    /// This is a plain <see cref="PopupMenu"/> until <see cref="UseMenu{TMenu}(Action{TMenu}?)"/> is used
+    /// </remarks>
+    public PopupMenu Menu => Volatile.Read(ref menu);
 
     /// <summary>
     /// Whether a popup of this instance is currently open
@@ -48,8 +36,30 @@ public class DirectPopupMenuHandler : PopupMenuHandler, IDisposable
     /// </remarks>
     public DirectPopupMenuHandler()
     {
-        MenuItems = [];
+        menu = new PopupMenu();
+        menu.AttachToHandler(this);
+
         _thread = new PopupThread(this);
+    }
+
+    /// <summary>
+    /// Replaces <see cref="Menu"/> with a new menu of type <typeparamref name="TMenu"/>
+    /// </summary>
+    /// <remarks>
+    /// The new menu is used the next time a popup opens, an open popup is not affected. The previous menu and its items are discarded
+    /// </remarks>
+    /// <typeparam name="TMenu">The type of the menu</typeparam>
+    /// <param name="configure">The configuration of the menu</param>
+    /// <returns>The created menu</returns>
+    public TMenu UseMenu<TMenu>(Action<TMenu>? configure = null) where TMenu : PopupMenu, new()
+    {
+        var created = new TMenu();
+        configure?.Invoke(created);
+
+        created.AttachToHandler(this);
+        Interlocked.Exchange(ref menu, created).DetachFromHandler();
+
+        return created;
     }
 
     /// <summary>
@@ -85,7 +95,7 @@ public class DirectPopupMenuHandler : PopupMenuHandler, IDisposable
     /// Like native tray menus the popup hands the foreground back to the window of the notify icon when it closes, so Windows also closes the hidden icons flyout.<br/>
     /// If you don't want this behaviour override <see cref="ShowContext{THandler}(NotifyIcon{THandler}, MousePosition)"/> and don't call the <see langword="base"/> implementation
     /// </remarks>
-    protected override void ShowContext<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) => _thread.Open(new Pos(mousePosition.X, mousePosition.Y), owner.NativeWindowHandle);
+    protected override void ShowContext<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) => Show(owner, mousePosition);
 
     /// <summary>
     /// Closes the open popup, stops the popup thread and releases the rendering device
@@ -99,4 +109,6 @@ public class DirectPopupMenuHandler : PopupMenuHandler, IDisposable
 
         GC.SuppressFinalize(this);
     }
+
+    internal void ForceUpdate() => _thread?.ForceUpdate();
 }

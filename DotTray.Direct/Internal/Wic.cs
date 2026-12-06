@@ -11,7 +11,7 @@ internal static unsafe class Wic
     private const uint CoinitMultithreaded = 0x0;
     private const int RpcEChangedMode = unchecked((int)0x80010106);
     private const uint GenericRead = 0x80000000;
-    private const uint GenericWrite = 0x40000000;
+    private const uint StreamSeekCurrent = 1;
     private const uint EncoderNoCache = 2;
     private const uint MetadataCacheOnDemand = 0;
     private const uint DitherTypeNone = 0;
@@ -29,10 +29,7 @@ internal static unsafe class Wic
 
     public static byte[] Load(string path, out int width, out int height)
     {
-        var init = PInvoke.CoInitializeEx(nint.Zero, CoinitMultithreaded);
-        if (init < 0 && init != RpcEChangedMode) HR.ThrowIfError(init);
-
-        var uninitialize = init >= 0;
+        var uninitialize = InitializeCom();
 
         IWICImagingFactory? factory = null;
         IWICBitmapDecoder? decoder = null;
@@ -41,16 +38,7 @@ internal static unsafe class Wic
 
         try
         {
-            HR.ThrowIfError(PInvoke.CoCreateInstance(ClsidImagingFactory, nint.Zero, ClsctxInprocServer, IidImagingFactory, out var pointer));
-
-            try
-            {
-                factory = ComInterfaceMarshaller<IWICImagingFactory>.ConvertToManaged((void*)pointer)!;
-            }
-            finally
-            {
-                ComInterfaceMarshaller<IWICImagingFactory>.Free((void*)pointer);
-            }
+            factory = CreateFactory();
 
             factory.CreateDecoderFromFilename(path, nint.Zero, GenericRead, MetadataCacheOnDemand, out decoder);
             decoder.GetFrame(0, out frame);
@@ -113,10 +101,10 @@ internal static unsafe class Wic
         var format = hasAlpha ? PixelFormat32bppBGRA : PixelFormat24bppBGR;
         var stride = width * (hasAlpha ? 4 : 3);
 
-        var init = PInvoke.CoInitializeEx(nint.Zero, CoinitMultithreaded);
-        if (init < 0 && init != RpcEChangedMode) HR.ThrowIfError(init);
+        var output = new byte[data.Length + data.Length / 16 + 65536];
+        var length = 0;
 
-        var uninitialize = init >= 0;
+        var uninitialize = InitializeCom();
 
         IWICImagingFactory? factory = null;
         IWICStream? stream = null;
@@ -125,55 +113,36 @@ internal static unsafe class Wic
 
         try
         {
-            HR.ThrowIfError(PInvoke.CoCreateInstance(ClsidImagingFactory, nint.Zero, ClsctxInprocServer, IidImagingFactory, out var pointer));
-
-            try
-            {
-                factory = ComInterfaceMarshaller<IWICImagingFactory>.ConvertToManaged((void*)pointer)!;
-            }
-            finally
-            {
-                ComInterfaceMarshaller<IWICImagingFactory>.Free((void*)pointer);
-            }
+            factory = CreateFactory();
 
             factory.CreateStream(out stream);
-            stream.InitializeFromFilename(fullPath, GenericWrite);
 
-            factory.CreateEncoder(in container, nint.Zero, out encoder);
-            encoder.Initialize(stream, EncoderNoCache);
-            encoder.CreateNewFrame(out frame, nint.Zero);
-
-            frame.Initialize(nint.Zero);
-            frame.SetSize((uint)width, (uint)height);
-
-            var negotiated = format;
-            frame.SetPixelFormat(ref negotiated);
-            if (negotiated != format) throw new InvalidDataException("The encoder does not support the required pixel format");
-
-            fixed (byte* buffer = data)
+            fixed (byte* target = output)
             {
-                frame.WritePixels((uint)height, (uint)stride, (uint)data.Length, buffer);
+                stream.InitializeFromMemory((nint)target, (uint)output.Length);
+
+                factory.CreateEncoder(in container, nint.Zero, out encoder);
+                encoder.Initialize(stream, EncoderNoCache);
+                encoder.CreateNewFrame(out frame, nint.Zero);
+
+                frame.Initialize(nint.Zero);
+                frame.SetSize((uint)width, (uint)height);
+
+                var negotiated = format;
+                frame.SetPixelFormat(ref negotiated);
+                if (negotiated != format) throw new InvalidDataException("The encoder does not support the required pixel format");
+
+                fixed (byte* buffer = data)
+                {
+                    frame.WritePixels((uint)height, (uint)stride, (uint)data.Length, buffer);
+                }
+
+                frame.Commit();
+                encoder.Commit();
+
+                stream.Seek(0, StreamSeekCurrent, out var written);
+                length = (int)written;
             }
-
-            frame.Commit();
-            encoder.Commit();
-        }
-        catch
-        {
-            Com.Release(frame);
-            Com.Release(encoder);
-            Com.Release(stream);
-            frame = null;
-            encoder = null;
-            stream = null;
-
-            try
-            {
-                File.Delete(fullPath);
-            }
-            catch (Exception) { }
-
-            throw;
         }
         finally
         {
@@ -183,6 +152,30 @@ internal static unsafe class Wic
             Com.Release(factory);
 
             if (uninitialize) PInvoke.CoUninitialize();
+        }
+
+        File.WriteAllBytes(fullPath, output.AsSpan(0, length));
+    }
+
+    private static bool InitializeCom()
+    {
+        var init = PInvoke.CoInitializeEx(nint.Zero, CoinitMultithreaded);
+        if (init < 0 && init != RpcEChangedMode) HR.ThrowIfError(init);
+
+        return init >= 0;
+    }
+
+    private static IWICImagingFactory CreateFactory()
+    {
+        HR.ThrowIfError(PInvoke.CoCreateInstance(ClsidImagingFactory, nint.Zero, ClsctxInprocServer, IidImagingFactory, out var pointer));
+
+        try
+        {
+            return ComInterfaceMarshaller<IWICImagingFactory>.ConvertToManaged((void*)pointer)!;
+        }
+        finally
+        {
+            ComInterfaceMarshaller<IWICImagingFactory>.Free((void*)pointer);
         }
     }
 

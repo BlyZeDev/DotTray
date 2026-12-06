@@ -29,6 +29,15 @@ public sealed class DrawingContext : ContextBase
     /// </remarks>
     public Rect ItemBounds { get; internal set; }
 
+    /// <summary>
+    /// <see langword="true"/> if items should show their access keys, otherwise <see langword="false"/>
+    /// </summary>
+    /// <remarks>
+    /// This is <see langword="true"/> once the keyboard is used in the open menu, or always if Windows is set to always show the keyboard cues.<br/>
+    /// <see cref="MenuItem"/> underlines its <see cref="MenuItem.AccessKey"/> while this is <see langword="true"/>
+    /// </remarks>
+    public bool MnemonicsVisible { get; internal set; }
+
     internal DrawingContext(DirectSurface surface, Dim windowSize) : base(surface)
     {
         _brushContext = new DirectBrushContext(_surface);
@@ -207,16 +216,19 @@ public sealed class DrawingContext : ContextBase
     /// <param name="thickness">The stroke thickness, or <c>0f</c> to derive it from the size of <paramref name="bounds"/></param>
     public void DrawCheckmark<TBrush>(RectF bounds, TBrush brush, float thickness = 0f) where TBrush : IDirectBrush
     {
-        var stroke = thickness > 0f ? thickness : Math.Max(1.5f, bounds.Height / 7f);
+        bounds = SnapToPixels(bounds);
+
+        var limit = Math.Max(1f, Math.Min(bounds.Height, bounds.Width * 0.75f) / 4.5f);
+        var stroke = Math.Min(thickness > 0f ? thickness : Math.Max(1.5f, bounds.Height / 7f), limit);
         var half = stroke / 2f;
 
         var left = bounds.X + half;
         var top = bounds.Y + half;
-        var width = bounds.Width - stroke;
-        var height = bounds.Height - stroke;
+        var width = Math.Max(1f, bounds.Width - stroke);
+        var height = Math.Max(1f, bounds.Height - stroke);
 
-        var start = Point(left, top + height * 0.44f);
-        var tip = Point(left + width * 0.35f, top + height);
+        var start = Point(left, top + height * 0.5f);
+        var tip = Point(left + width * 0.38f, top + height);
         var end = Point(left + width, top);
 
         using (var scope = brush.Create(_brushContext, bounds))
@@ -306,6 +318,17 @@ public sealed class DrawingContext : ContextBase
     /// <param name="textInfo">The text information to use</param>
     /// <param name="brush">The brush to use</param>
     public void WriteRect<TBrush>(RectF bounds, string text, TextInfo textInfo, TBrush brush) where TBrush : IDirectBrush => _surface.DrawText(text, textInfo, bounds, brush, _brushContext);
+
+    /// <summary>
+    /// Writes <paramref name="text"/> into <paramref name="bounds"/> and underlines one character
+    /// </summary>
+    /// <typeparam name="TBrush">The type of brush to use</typeparam>
+    /// <param name="bounds">The bounds to write into</param>
+    /// <param name="text">The text to write</param>
+    /// <param name="textInfo">The text info to use</param>
+    /// <param name="brush">The brush to use</param>
+    /// <param name="underlineIndex">The index of the character to underline, or <see langword="null"/> to underline nothing</param>
+    public void WriteRect<TBrush>(RectF bounds, string text, TextInfo textInfo, TBrush brush, int? underlineIndex) where TBrush : IDirectBrush => _surface.DrawText(text, textInfo, bounds, brush, _brushContext, underlineIndex);
 
     private static RectF BoundsOf(PosF start, PosF end, float thickness)
     {

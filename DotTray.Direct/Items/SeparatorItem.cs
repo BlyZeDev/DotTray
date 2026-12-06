@@ -2,9 +2,7 @@
 
 using DotTray.Direct.Coloring;
 using DotTray.Direct.Context;
-using DotTray.Direct.Internal.Rendering;
 using DotTray.Direct.Primitives;
-using System;
 
 /// <summary>
 /// Represents a purely visual popup menu item that draws a horizontal separator line
@@ -12,17 +10,9 @@ using System;
 public class SeparatorItem : MenuItemBase
 {
     /// <summary>
-    /// <inheritdoc/>
-    /// </summary>
-    /// <remarks>
-    /// A separator is always purely visual, so this is always <see langword="true"/>
-    /// </remarks>
-    internal protected override bool IgnoreInteraction => true;
-
-    /// <summary>
     /// The background color, or <see langword="null"/> to inherit from <see cref="DirectDefaultStyles.ItemBackgroundDisabled"/>
     /// </summary>
-    public IDirectBrush? Background
+    public virtual IDirectBrush? Background
     {
         get;
         set
@@ -37,7 +27,7 @@ public class SeparatorItem : MenuItemBase
     /// <summary>
     /// The color of the separator line, or <see langword="null"/> to inherit from <see cref="DirectDefaultStyles.ItemForegroundDisabled"/>
     /// </summary>
-    public IDirectBrush? Foreground
+    public virtual IDirectBrush? Foreground
     {
         get;
         set
@@ -52,7 +42,7 @@ public class SeparatorItem : MenuItemBase
     /// <summary>
     /// The thickness of the separator line, in DIPs
     /// </summary>
-    public int Thickness
+    public virtual int Thickness
     {
         get;
         set
@@ -68,7 +58,7 @@ public class SeparatorItem : MenuItemBase
     /// <summary>
     /// The empty space above and below the separator line, in DIPs
     /// </summary>
-    public int VerticalPadding
+    public virtual int VerticalPadding
     {
         get;
         set
@@ -84,7 +74,7 @@ public class SeparatorItem : MenuItemBase
     /// <summary>
     /// The empty space left and right of the separator line, in DIPs
     /// </summary>
-    public int HorizontalPadding
+    public virtual int HorizontalPadding
     {
         get;
         set
@@ -100,7 +90,7 @@ public class SeparatorItem : MenuItemBase
     /// <summary>
     /// <see langword="true"/> to draw the separator line with rounded ends, otherwise <see langword="false"/>
     /// </summary>
-    public bool IsRounded
+    public virtual bool IsRounded
     {
         get;
         set

@@ -8,6 +8,7 @@ using System.Collections;
 /// </summary>
 public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
 {
+    private readonly PopupMenu _owner;
     private readonly Lock _syncRoot;
     private readonly List<MenuItemBase> _items;
 
@@ -37,21 +38,14 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
         }
     }
 
-    /// <summary>
-    /// Fired if this collection or an item is updated
-    /// </summary>
-    public event Action? Updated;
+    internal event Action? Updated;
 
-    internal MenuItemCollection()
+    internal MenuItemCollection(PopupMenu owner)
     {
+        _owner = owner;
         _syncRoot = new Lock();
         _items = [];
     }
-
-    /// <summary>
-    /// Initiates an update manually
-    /// </summary>
-    public void ForceUpdate() => OnUpdate();
 
     /// <inheritdoc/>
     public MenuItemBase this[int index]
@@ -91,44 +85,14 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
     /// Adds a new item to the collection
     /// </summary>
     /// <typeparam name="TItem">The type of the item</typeparam>
-    /// <returns>The created item</returns>
-    public TItem Add<TItem>() where TItem : MenuItemBase, new()
-    {
-        var item = new TItem();
-
-        item.Updated += OnUpdate;
-
-        lock (_syncRoot)
-        {
-            _items.Add(item);
-        }
-
-        OnUpdate();
-
-        return item;
-    }
-
-    /// <summary>
-    /// Adds a new item with the specified configuration to the collection
-    /// </summary>
-    /// <typeparam name="TItem">The type of the item</typeparam>
     /// <param name="configuration">The configuration of the item</param>
     /// <returns>The created item</returns>
-    public TItem Add<TItem>(Action<TItem> configuration) where TItem : MenuItemBase, new()
+    public TItem Add<TItem>(Action<TItem>? configuration = null) where TItem : MenuItemBase, new()
     {
         var item = new TItem();
-        configuration(item);
+        configuration?.Invoke(item);
 
-        item.Updated += OnUpdate;
-
-        lock (_syncRoot)
-        {
-            _items.Add(item);
-        }
-
-        OnUpdate();
-
-        return item;
+        return InsertCore(null, item);
     }
 
     /// <summary>
@@ -143,16 +107,7 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
         var item = new TItem();
         configuration?.Invoke(item);
 
-        item.Updated += OnUpdate;
-
-        lock (_syncRoot)
-        {
-            _items.Insert(index, item);
-        }
-
-        OnUpdate();
-
-        return item;
+        return InsertCore(index, item);
     }
 
     /// <summary>
@@ -164,6 +119,11 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
     {
         lock (_syncRoot)
         {
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)fromIndex, (uint)_items.Count, nameof(fromIndex));
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)toIndex, (uint)_items.Count, nameof(toIndex));
+
+            if (fromIndex == toIndex) return;
+
             var item = _items[fromIndex];
             _items.RemoveAt(fromIndex);
             _items.Insert(toIndex, item);
@@ -188,7 +148,7 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
 
         if (!removed) return false;
 
-        item.Updated -= OnUpdate;
+        Detach(item);
 
         OnUpdate();
         return true;
@@ -208,7 +168,7 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
             _items.RemoveAt(index);
         }
 
-        item.Updated -= OnUpdate;
+        Detach(item);
 
         OnUpdate();
     }
@@ -225,10 +185,16 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
         lock (_syncRoot)
         {
             toRemove = _items.FindAll(predicate);
-            foreach (var item in toRemove) _items.Remove(item);
+            foreach (var item in toRemove)
+            {
+                _items.Remove(item);
+            }
         }
 
-        foreach (var item in toRemove) item.Updated -= OnUpdate;
+        foreach (var item in toRemove)
+        {
+            Detach(item);
+        }
         if (toRemove.Count > 0) OnUpdate();
 
         return toRemove.Count;
@@ -247,7 +213,10 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
             _items.Clear();
         }
 
-        foreach (var item in removed) item.Updated -= OnUpdate;
+        foreach (var item in removed)
+        {
+            Detach(item);
+        }
 
         OnUpdate();
     }
@@ -271,6 +240,53 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
         {
             return [.. _items];
         }
+    }
+
+    internal void ReplaceSubmenu(MenuItemBase item, PopupMenu previous, PopupMenu next)
+    {
+        previous.DetachFromItem();
+        next.AttachToItem(_owner, item);
+
+        OnUpdate();
+    }
+
+    private TItem InsertCore<TItem>(int? index, TItem item) where TItem : MenuItemBase
+    {
+        Attach(item);
+
+        try
+        {
+            lock (_syncRoot)
+            {
+                if (index.HasValue) _items.Insert(index.Value, item);
+                else _items.Add(item);
+            }
+        }
+        catch
+        {
+            Detach(item);
+            throw;
+        }
+
+        OnUpdate();
+
+        return item;
+    }
+
+    private void Attach(MenuItemBase item)
+    {
+        item.Owner = this;
+        item.Updated += OnUpdate;
+
+        if (item is ISubmenuHost host) host.Submenu.AttachToItem(_owner, item);
+    }
+
+    private void Detach(MenuItemBase item)
+    {
+        item.Updated -= OnUpdate;
+        item.Owner = null;
+
+        if (item is ISubmenuHost host) host.Submenu.DetachFromItem();
     }
 
     private void OnUpdate() => Updated?.Invoke();

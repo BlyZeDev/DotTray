@@ -67,7 +67,7 @@ internal partial interface IWICStream
     void Read_Unbound();
     void Write_Unbound();
 
-    void Seek_Unbound();
+    void Seek(long move, uint origin, out ulong position);
     void SetSize_Unbound();
     void CopyTo_Unbound();
     void Commit_Unbound();
@@ -78,7 +78,8 @@ internal partial interface IWICStream
     void Clone_Unbound();
 
     void InitializeFromIStream_Unbound();
-    void InitializeFromFilename(string fileName, uint desiredAccess);
+    void InitializeFromFilename_Unbound();
+    void InitializeFromMemory(nint buffer, uint size);
 }
 
 [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper)]

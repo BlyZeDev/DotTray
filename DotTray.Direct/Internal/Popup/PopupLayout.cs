@@ -7,7 +7,7 @@ using DotTray.Direct.Primitives;
 
 internal sealed class PopupLayout
 {
-    public static readonly PopupLayout Empty = new PopupLayout(Dim.Empty, []);
+    public static PopupLayout Empty { get; } = new PopupLayout(Dim.Empty, []);
 
     private readonly ItemLayout[] _items;
 
@@ -21,7 +21,7 @@ internal sealed class PopupLayout
         _items = items;
     }
 
-    public static PopupLayout Measure(ReadOnlySpan<MenuItemBase> items, MeasuringContext measuring)
+    public static PopupLayout Measure(ReadOnlySpan<MenuItemBase> items, MeasuringContext measuring, int padding)
     {
         var maxWidth = 0;
         var totalHeight = 0;
@@ -37,20 +37,22 @@ internal sealed class PopupLayout
         }
 
         var layout = new ItemLayout[items.Length];
-        var itemTop = 0;
+        var itemTop = padding;
 
         for (var i = 0; i < items.Length; i++)
         {
             layout[i] = new ItemLayout
             {
                 Item = items[i],
-                Bounds = new Rect(0, itemTop, maxWidth, heights[i])
+                Bounds = new Rect(padding, itemTop, maxWidth, heights[i]),
+                Interactive = items[i] as IInteractive,
+                Mnemonic = items[i] as IMnemonicHost
             };
 
             itemTop += heights[i];
         }
 
-        return new PopupLayout(new Dim(maxWidth, totalHeight), layout);
+        return new PopupLayout(new Dim(maxWidth + padding * 2, totalHeight + padding * 2), layout);
     }
 
     public int IndexOf(MenuItemBase? item)
@@ -75,11 +77,11 @@ internal sealed class PopupLayout
     {
         for (var i = 0; i < _items.Length; i++)
         {
-            if (_items[i].Item.IgnoreInteraction) continue;
+            if (_items[i].Interactive is null) continue;
 
             var bounds = _items[i].Bounds;
-            if (pixel.X >= PixelGrid.ToPixel(bounds.Left, scale) && pixel.X < PixelGrid.ToPixel(bounds.Right, scale)
-                && pixel.Y >= PixelGrid.ToPixel(bounds.Top, scale) && pixel.Y < PixelGrid.ToPixel(bounds.Bottom, scale)) return i;
+            if (pixel.X >= PixelGrid.ToPixel(bounds.Left, scale) && pixel.X < PixelGrid.ToPixel(bounds.Right, scale) &&
+                pixel.Y >= PixelGrid.ToPixel(bounds.Top, scale) && pixel.Y < PixelGrid.ToPixel(bounds.Bottom, scale)) return i;
         }
 
         return -1;

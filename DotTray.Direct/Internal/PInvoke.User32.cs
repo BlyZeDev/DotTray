@@ -8,17 +8,23 @@ internal static partial class PInvoke
     private const string User32 = "user32.dll";
 
     public const int GWLP_USERDATA = -21;
+    public const nint HTTRANSPARENT = -1;
 
     public const uint WS_CLIPCHILDREN = 0x02000000;
     public const uint WS_CLIPSIBLINGS = 0x04000000;
     public const uint WS_POPUP = 0x80000000;
 
     public const uint WS_EX_TOPMOST = 0x00000008;
+    public const uint WS_EX_TRANSPARENT = 0x00000020;
     public const uint WS_EX_TOOLWINDOW = 0x00000080;
     public const uint WS_EX_NOACTIVATE = 0x08000000;
+    public const uint WS_EX_LAYERED = 0x00080000;
     public const uint WS_EX_NOREDIRECTIONBITMAP = 0x00200000;
 
+    public const uint LWA_ALPHA = 0x00000002;
+
     public const int SW_SHOW = 5;
+    public const int SW_HIDE = 0;
     public const int SW_SHOWNOACTIVATE = 4;
 
     public const uint SWP_NOZORDER = 0x0004;
@@ -36,9 +42,14 @@ internal static partial class PInvoke
     public const int WM_DISPLAYCHANGE = 0x007E;
     public const int WM_NCCREATE = 0x0081;
     public const int WM_NCDESTROY = 0x0082;
+    public const int WM_NCHITTEST = 0x0084;
     public const int WM_NCACTIVATE = 0x0086;
     public const int WM_KEYDOWN = 0x0100;
+    public const int WM_KEYUP = 0x0101;
+    public const int WM_CHAR = 0x0102;
     public const int WM_SYSKEYDOWN = 0x0104;
+    public const int WM_SYSKEYUP = 0x0105;
+    public const int WM_SYSCHAR = 0x0106;
     public const int WM_TIMER = 0x0113;
     public const int WM_MOUSEMOVE = 0x0200;
     public const int WM_LBUTTONDOWN = 0x0201;
@@ -46,6 +57,11 @@ internal static partial class PInvoke
     public const int WM_RBUTTONDOWN = 0x0204;
     public const int WM_RBUTTONUP = 0x0205;
     public const int WM_MBUTTONDOWN = 0x0207;
+    public const int WM_MBUTTONUP = 0x0208;
+    public const int WM_MOUSEWHEEL = 0x020A;
+    public const int WM_XBUTTONDOWN = 0x020B;
+    public const int WM_XBUTTONUP = 0x020C;
+    public const int WM_MOUSEHWHEEL = 0x020E;
     public const int WM_CAPTURECHANGED = 0x0215;
     public const int WM_DPICHANGED = 0x02E0;
     public const int WM_APP = 0x8000;
@@ -61,21 +77,18 @@ internal static partial class PInvoke
 
     public const uint MONITOR_DEFAULTTONEAREST = 2;
 
-    public const int VK_RETURN = 0x0D;
+    public const int VK_SHIFT = 0x10;
+    public const int VK_CONTROL = 0x11;
     public const int VK_MENU = 0x12;
-    public const int VK_ESCAPE = 0x1B;
-    public const int VK_SPACE = 0x20;
-    public const int VK_END = 0x23;
-    public const int VK_HOME = 0x24;
-    public const int VK_LEFT = 0x25;
-    public const int VK_UP = 0x26;
-    public const int VK_RIGHT = 0x27;
-    public const int VK_DOWN = 0x28;
-
-    public const uint CS_DROPSHADOW = 0x00020000;
+    public const int VK_LWIN = 0x5B;
+    public const int VK_RWIN = 0x5C;
 
     public const nint SPI_SETWORKAREA = 0x002F;
     public const uint SPI_GETMENUSHOWDELAY = 0x006A;
+    public const uint SPI_GETKEYBOARDCUES = 0x100A;
+    public const uint SPI_GETMENUANIMATION = 0x1002;
+    public const uint SPI_GETMENUFADE = 0x1012;
+    public const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
 
     public static readonly nint HWND_MESSAGE = -3;
     public static readonly nint IDC_ARROW = 32512;
@@ -104,7 +117,18 @@ internal static partial class PInvoke
 
     [LibraryImport(User32, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetLayeredWindowAttributes(nint hWnd, uint colorKey, byte alpha, uint flags);
+
+    [LibraryImport(User32, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool SetForegroundWindow(nint hWnd);
+
+    [LibraryImport(User32, SetLastError = true)]
+    public static partial short GetKeyState(int virtualKey);
+
+    [LibraryImport(User32, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetCursorPos(out POINT point);
 
     [LibraryImport(User32, SetLastError = true)]
     public static partial nint GetForegroundWindow();

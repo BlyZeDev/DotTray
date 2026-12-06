@@ -5,29 +5,29 @@ using DotTray.Direct.Primitives;
 using System.Collections.Concurrent;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
-using Request = (Primitives.Pos Anchor, nint Owner);
+using OpenRequest = (Primitives.Pos Anchor, nint Owner);
 using DispatcherInfo = (System.Runtime.InteropServices.GCHandle Handle, nint HWnd, bool IsAlive);
 
 internal sealed class PopupThread : IDisposable
 {
-    internal const uint WM_APP_OPEN = PInvoke.WM_APP + 0x2100;
-    internal const uint WM_APP_CLOSE = PInvoke.WM_APP + 0x2101;
-    internal const uint WM_APP_FORCEUPDATE = PInvoke.WM_APP + 0x2102;
-    internal const uint WM_APP_DISPOSE = PInvoke.WM_APP + 0x2103;
+    private const uint WM_APP_OPEN = PInvoke.WM_APP + 0x2100;
+    private const uint WM_APP_CLOSE = PInvoke.WM_APP + 0x2101;
+    private const uint WM_APP_FORCEUPDATE = PInvoke.WM_APP + 0x2102;
+    private const uint WM_APP_DISPOSE = PInvoke.WM_APP + 0x2103;
 
     [ThreadStatic]
     private static PopupThread? current;
 
     private readonly Thread _thread;
-    private readonly ManualResetEventSlim _ready = new ManualResetEventSlim(false);
-    private readonly ConcurrentQueue<Request> _openRequests = new ConcurrentQueue<Request>();
+    private readonly ManualResetEventSlim _ready;
+    private readonly ConcurrentQueue<OpenRequest> _openRequests;
 
-    private DispatcherInfo dispatcher;
+    private DispatcherInfo dispatcherInfo;
     private PopupSession? session;
     private DirectDevice? device;
     private List<Exception>? failures;
     private Exception? startupFailure;
-    private int disposed;
+    private bool disposed;
 
     public DirectPopupMenuHandler Handler { get; }
 
@@ -46,10 +46,12 @@ internal sealed class PopupThread : IDisposable
     {
         Handler = handler;
 
+        _openRequests = new ConcurrentQueue<OpenRequest>();
+        _ready = new ManualResetEventSlim(false);
         _thread = new Thread(Run)
         {
             IsBackground = true,
-            Name = $"{nameof(DotTray)}.{nameof(Direct)} Popup"
+            Name = $"{nameof(DotTray)}.{nameof(Direct)} popup"
         };
         _thread.SetApartmentState(ApartmentState.STA);
         _thread.Start();
@@ -68,7 +70,7 @@ internal sealed class PopupThread : IDisposable
 
     public void Open(Pos anchor, nint ownerHWnd)
     {
-        if (Volatile.Read(ref disposed) != 0) return;
+        if (Volatile.Read(ref disposed)) return;
 
         _openRequests.Enqueue((anchor, ownerHWnd));
         Post(WM_APP_OPEN, nint.Zero, nint.Zero);
@@ -80,9 +82,9 @@ internal sealed class PopupThread : IDisposable
 
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref disposed, 1) != 0) return;
+        if (Interlocked.Exchange(ref disposed, true)) return;
 
-        var hWnd = Volatile.Read(ref dispatcher.HWnd);
+        var hWnd = Volatile.Read(ref dispatcherInfo.HWnd);
         if (hWnd != nint.Zero) PInvoke.PostMessage(hWnd, WM_APP_DISPOSE, nint.Zero, nint.Zero);
 
         if (Thread.CurrentThread != _thread) _thread.Join(TimeSpan.FromSeconds(5));
@@ -96,6 +98,7 @@ internal sealed class PopupThread : IDisposable
         {
             case WM_APP_OPEN: OpenLatest(); return 0;
             case WM_APP_CLOSE: session?.Dismiss(); return 0;
+
             case WM_APP_FORCEUPDATE: session?.RequestRelayoutAll(); return 0;
 
             case WM_APP_DISPOSE:
@@ -104,11 +107,10 @@ internal sealed class PopupThread : IDisposable
                 return 0;
 
             case PInvoke.WM_DESTROY: PInvoke.PostQuitMessage(0); return 0;
-
             case PInvoke.WM_NCDESTROY:
-                dispatcher.IsAlive = false;
+                dispatcherInfo.IsAlive = false;
                 PInvoke.SetWindowLongPtr(hWnd, PInvoke.GWLP_USERDATA, nint.Zero);
-                if (dispatcher.Handle.IsAllocated) dispatcher.Handle.Free();
+                if (dispatcherInfo.Handle.IsAllocated) dispatcherInfo.Handle.Free();
                 return PInvoke.DefWindowProc(hWnd, msg, wParam, lParam);
         }
 
@@ -117,15 +119,15 @@ internal sealed class PopupThread : IDisposable
 
     private void Post(uint msg, nint wParam, nint lParam)
     {
-        if (Volatile.Read(ref disposed) != 0) return;
+        if (Volatile.Read(ref disposed)) return;
 
-        var hWnd = Volatile.Read(ref dispatcher.HWnd);
+        var hWnd = Volatile.Read(ref dispatcherInfo.HWnd);
         if (hWnd != nint.Zero) PInvoke.PostMessage(hWnd, msg, wParam, lParam);
     }
 
     private void OpenLatest()
     {
-        Request? latest = null;
+        OpenRequest? latest = null;
 
         while (_openRequests.TryDequeue(out var request))
         {
@@ -137,11 +139,9 @@ internal sealed class PopupThread : IDisposable
 
     private void OpenCore(Pos anchor, nint ownerHWnd)
     {
-        if (Volatile.Read(ref disposed) != 0) return;
+        if (Volatile.Read(ref disposed)) return;
 
         session?.Abort();
-
-        if (Handler.MenuItems.IsEmpty) return;
 
         if (device is null || device.IsLost)
         {
@@ -163,14 +163,14 @@ internal sealed class PopupThread : IDisposable
         {
             PInvoke.SetThreadDpiAwarenessContext(PInvoke.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
-            dispatcher.Handle = GCHandle.Alloc(this);
-            var hWnd = PopupWindowClass.CreateDispatcherWindow(GCHandle.ToIntPtr(dispatcher.Handle));
-            dispatcher.IsAlive = true;
-            dispatcher.HWnd = hWnd;
+            dispatcherInfo.Handle = GCHandle.Alloc(this);
+            var hWnd = PopupWindowClass.CreateDispatcherWindow(GCHandle.ToIntPtr(dispatcherInfo.Handle));
+            dispatcherInfo.IsAlive = true;
+            dispatcherInfo.HWnd = hWnd;
 
             device = new DirectDevice();
 
-            Volatile.Write(ref dispatcher.HWnd, hWnd);
+            Volatile.Write(ref dispatcherInfo.HWnd, hWnd);
         }
         catch (Exception ex)
         {
@@ -220,14 +220,13 @@ internal sealed class PopupThread : IDisposable
 
     private void ThrowIfFailed()
     {
-        if (failures is not { Count: > 0 }) return;
+        if (failures is null || failures.Count == 0) return;
 
         var all = failures;
         failures = null;
 
         if (all.Count == 1) ExceptionDispatchInfo.Throw(all[0]);
-
-        throw new AggregateException(all);
+        else throw new AggregateException(all);
     }
 
     private void Teardown()
@@ -242,10 +241,10 @@ internal sealed class PopupThread : IDisposable
             failures.Add(ex);
         }
 
-        if (dispatcher.IsAlive)
+        if (dispatcherInfo.IsAlive)
         {
-            dispatcher.IsAlive = false;
-            PInvoke.DestroyWindow(dispatcher.HWnd);
+            dispatcherInfo.IsAlive = false;
+            PInvoke.DestroyWindow(dispatcherInfo.HWnd);
         }
 
         device?.Dispose();

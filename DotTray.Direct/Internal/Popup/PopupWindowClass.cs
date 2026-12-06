@@ -8,35 +8,39 @@ using System.Runtime.InteropServices;
 internal static unsafe class PopupWindowClass
 {
     private const string PopupClassName = $"{nameof(DotTray)}{nameof(Direct)}PopupMenuWindow";
+    private const string ShadowClassName = $"{nameof(DotTray)}{nameof(Direct)}PopupShadowWindow";
     private const string DispatcherClassName = $"{nameof(DotTray)}{nameof(Direct)}PopupDispatcherWindow";
 
-    private static readonly Lock _lock = new Lock();
+    private static readonly Lock SyncRoot = new Lock();
 
     private static nint hInstance;
     private static nint popupClass;
+    private static nint shadowClass;
     private static nint dispatcherClass;
 
     public static nint ArrowCursor { get; }
 
     static PopupWindowClass() => ArrowCursor = PInvoke.LoadCursor(nint.Zero, PInvoke.IDC_ARROW);
 
-    public static void EnsureRegistered(out nint instance, out nint popup, out nint dispatcher)
+    public static void EnsureRegistered(out nint instance, out nint popup, out nint shadow, out nint dispatcher)
     {
-        lock (_lock)
+        lock (SyncRoot)
         {
             if (hInstance == nint.Zero) hInstance = NativeLibrary.GetMainProgramHandle();
-            if (popupClass == nint.Zero) popupClass = Register(PopupClassName, (nint)(delegate* unmanaged[Stdcall]<nint, uint, nint, nint, nint>)&PopupWndProc, PInvoke.CS_DROPSHADOW, true);
+            if (popupClass == nint.Zero) popupClass = Register(PopupClassName, (nint)(delegate* unmanaged[Stdcall]<nint, uint, nint, nint, nint>)&PopupWndProc, 0, true);
+            if (shadowClass == nint.Zero) shadowClass = Register(ShadowClassName, (nint)(delegate* unmanaged[Stdcall]<nint, uint, nint, nint, nint>)&ShadowWndProc, 0, false);
             if (dispatcherClass == nint.Zero) dispatcherClass = Register(DispatcherClassName, (nint)(delegate* unmanaged[Stdcall]<nint, uint, nint, nint, nint>)&DispatcherWndProc, 0, false);
 
             instance = hInstance;
             popup = popupClass;
+            shadow = shadowClass;
             dispatcher = dispatcherClass;
         }
     }
 
     public static nint CreatePopupWindow(nint state, uint exStyle, int x, int y, nint ownerHWnd)
     {
-        EnsureRegistered(out var instance, out var popup, out _);
+        EnsureRegistered(out var instance, out var popup, out _, out _);
 
         var hWnd = PInvoke.CreateWindowEx(
             exStyle,
@@ -48,9 +52,32 @@ internal static unsafe class PopupWindowClass
         return hWnd == nint.Zero ? throw new Win32Exception(Marshal.GetLastPInvokeError(), "Creating the popup window failed") : hWnd;
     }
 
+    public static nint CreateShadowWindow()
+    {
+        EnsureRegistered(out var instance, out _, out var shadow, out _);
+
+        var hWnd = PInvoke.CreateWindowEx(
+            PInvoke.WS_EX_TOOLWINDOW | PInvoke.WS_EX_TOPMOST | PInvoke.WS_EX_NOACTIVATE | PInvoke.WS_EX_NOREDIRECTIONBITMAP | PInvoke.WS_EX_LAYERED | PInvoke.WS_EX_TRANSPARENT,
+            shadow, nint.Zero,
+            PInvoke.WS_POPUP,
+            0, 0, 1, 1,
+            nint.Zero, nint.Zero, instance, nint.Zero);
+
+        if (hWnd == nint.Zero) throw new Win32Exception(Marshal.GetLastPInvokeError(), "Creating the popup shadow window failed");
+
+        if (!PInvoke.SetLayeredWindowAttributes(hWnd, 0, 255, PInvoke.LWA_ALPHA))
+        {
+            var error = Marshal.GetLastPInvokeError();
+            PInvoke.DestroyWindow(hWnd);
+            throw new Win32Exception(error, "Setting up the popup shadow window failed");
+        }
+
+        return hWnd;
+    }
+
     public static nint CreateDispatcherWindow(nint state)
     {
-        EnsureRegistered(out var instance, out _, out var dispatcher);
+        EnsureRegistered(out var instance, out _, out _, out var dispatcher);
 
         var hWnd = PInvoke.CreateWindowEx(0, dispatcher, nint.Zero, 0, 0, 0, 0, 0, PInvoke.HWND_MESSAGE, nint.Zero, instance, state);
 
@@ -104,6 +131,9 @@ internal static unsafe class PopupWindowClass
             return 0;
         }
     }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static nint ShadowWndProc(nint hWnd, uint msg, nint wParam, nint lParam) => msg == PInvoke.WM_NCHITTEST ? PInvoke.HTTRANSPARENT : PInvoke.DefWindowProc(hWnd, msg, wParam, lParam);
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static nint DispatcherWndProc(nint hWnd, uint msg, nint wParam, nint lParam)

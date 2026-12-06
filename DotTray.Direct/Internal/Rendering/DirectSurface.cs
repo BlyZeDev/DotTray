@@ -24,9 +24,13 @@ internal sealed class DirectSurface : IDisposable
     private readonly DirectDevice _device;
     private readonly ID2D1DeviceContext _context;
     private readonly IDXGISwapChain1 _swapChain;
-    private readonly IDCompositionTarget _compositionTarget;
-    private readonly IDCompositionVisual _compositionVisual;
+    private readonly PopupVisual _visual;
 
+    private ID2D1RoundedRectangleGeometry? maskGeometry;
+    private nint maskPointer;
+    private float maskWidth;
+    private float maskHeight;
+    private float maskRadius;
     private uint curPixWidth;
     private uint curPixHeight;
     private float curDpi;
@@ -35,6 +39,15 @@ internal sealed class DirectSurface : IDisposable
     public float Scale => curDpi / BaseDpi;
 
     public bool IsLost => _device.IsLost;
+
+    public PopupVisual Visual
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            return _visual;
+        }
+    }
 
     public DirectSurface(DirectDevice device, nint hWnd, int pixelWidth, int pixelHeight, float dpi)
     {
@@ -47,7 +60,7 @@ internal sealed class DirectSurface : IDisposable
         _context.SetTextAntialiasMode(PInvoke.D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
 
         _swapChain = _device.CreateSwapChain(curPixWidth, curPixHeight);
-        (_compositionTarget, _compositionVisual) = _device.CreateComposition(hWnd, _swapChain);
+        _visual = _device.CreatePopupVisual(hWnd, _swapChain);
 
         CreateTarget();
     }
@@ -83,6 +96,71 @@ internal sealed class DirectSurface : IDisposable
         if (_device.TryMarkLost(hr)) return;
 
         HR.ThrowIfError(hr);
+    }
+
+    public void DrawBitmap(nint bitmap, RectF destination)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+
+        _context.DrawBitmapDc(bitmap, new RECTF
+        {
+            Left = destination.Left,
+            Top = destination.Top,
+            Right = destination.Right,
+            Bottom = destination.Bottom
+        }, 1f, PInvoke.D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, nint.Zero, nint.Zero);
+    }
+
+    public unsafe void PushRoundedClip(float width, float height, float radius)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+
+        if (maskGeometry is null || maskWidth != width || maskHeight != height || maskRadius != radius)
+        {
+            ReleaseMask();
+
+            maskGeometry = _device.CreateRoundedRectangleGeometry(new RoundedRectF
+            {
+                Rect = new RECTF
+                {
+                    Left = 0f,
+                    Top = 0f,
+                    Right = width,
+                    Bottom = height
+                },
+                RadiusX = radius,
+                RadiusY = radius
+            });
+            maskPointer = (nint)ComInterfaceMarshaller<ID2D1Geometry>.ConvertToUnmanaged(maskGeometry);
+            maskWidth = width;
+            maskHeight = height;
+            maskRadius = radius;
+        }
+
+        var parameters = new LayerParameters1
+        {
+            ContentBounds = new RECTF
+            {
+                Left = float.MinValue,
+                Top = float.MinValue,
+                Right = float.MaxValue,
+                Bottom = float.MaxValue
+            },
+            GeometricMask = maskPointer,
+            MaskAntialiasMode = PInvoke.D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+            MaskTransform = Identity,
+            Opacity = 1f,
+            OpacityBrush = nint.Zero,
+            LayerOptions = 0
+        };
+
+        _context.PushLayerDc(in parameters, nint.Zero);
+    }
+
+    public void PopRoundedClip()
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        _context.PopLayer();
     }
 
     public void Resize(int pixelWidth, int pixelHeight, float dpi)
@@ -282,7 +360,7 @@ internal sealed class DirectSurface : IDisposable
         return _device.MeasureText(text, info);
     }
 
-    public void DrawText(string text, TextInfo info, RectF bounds, IDirectBrush brush, DirectBrushContext context)
+    public void DrawText(string text, TextInfo info, RectF bounds, IDirectBrush brush, DirectBrushContext context, int? underlineIndex = null)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
 
@@ -294,6 +372,15 @@ internal sealed class DirectSurface : IDisposable
 
         try
         {
+            if (underlineIndex.HasValue && underlineIndex.Value >= 0 && underlineIndex.Value < text.Length)
+            {
+                layout.SetUnderline(true, new TextRange
+                {
+                    StartPosition = (uint)underlineIndex.Value,
+                    Length = 1
+                });
+            }
+
             var brushBounds = _device.GetBrushBounds(layout, info);
             var textBounds = new RectF(bounds.X + brushBounds.X, bounds.Y + brushBounds.Y, brushBounds.Width, brushBounds.Height);
 
@@ -330,10 +417,19 @@ internal sealed class DirectSurface : IDisposable
 
         _context.SetTarget(nint.Zero);
 
-        Com.Release(_compositionVisual);
-        Com.Release(_compositionTarget);
+        ReleaseMask();
+        _visual.Dispose();
         Com.Release(_swapChain);
         Com.Release(_context);
+    }
+
+    private unsafe void ReleaseMask()
+    {
+        if (maskPointer != nint.Zero) ComInterfaceMarshaller<ID2D1Geometry>.Free((void*)maskPointer);
+        if (maskGeometry is not null) Com.Release(maskGeometry);
+
+        maskPointer = nint.Zero;
+        maskGeometry = null;
     }
 
     private void CreateTarget()

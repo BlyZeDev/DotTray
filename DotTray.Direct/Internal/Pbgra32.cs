@@ -7,8 +7,6 @@ internal readonly record struct Pbgra32
 {
     private static readonly byte[] Unpremultiplied = BuildUnpremultiplyTable();
 
-    public static readonly Pbgra32 Transparent = default;
-
     public readonly uint Packed { get; }
 
     public readonly byte A
@@ -36,7 +34,6 @@ internal readonly record struct Pbgra32
     }
 
     public readonly bool IsTransparent => A == byte.MinValue;
-    public readonly bool IsOpaque => A == byte.MaxValue;
 
     public readonly uint Luma
     {

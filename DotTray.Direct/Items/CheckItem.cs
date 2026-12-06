@@ -1,6 +1,7 @@
 ﻿namespace DotTray.Direct.Items;
 
 using DotTray.Direct.Context;
+using DotTray.Direct.Interaction;
 using DotTray.Direct.Primitives;
 using DotTray.Direct.Typography;
 
@@ -35,15 +36,15 @@ public class CheckItem : MenuItem
     public CheckItem() { }
 
     /// <summary>
-    /// Determines whether <paramref name="args"/> should toggle <see cref="IsChecked"/>
+    /// Determines whether <paramref name="interaction"/> should toggle <see cref="IsChecked"/>
     /// </summary>
     /// <remarks>
-    /// By default, this is <see langword="true"/> for <see cref="ItemInteractionType.MouseLeftUp"/> and <see cref="ItemInteractionType.KeyboardActivate"/>.<br/>
+    /// By default, this is <see langword="true"/> for <see cref="MouseUp"/> of the left button and <see cref="KeyboardActivated"/>.<br/>
     /// Override to change which interactions toggle the item, or return <see langword="false"/> to manage <see cref="IsChecked"/> manually
     /// </remarks>
-    /// <param name="args">The interaction that occurred</param>
+    /// <param name="interaction">The interaction that occurred</param>
     /// <returns><see langword="true"/> to toggle <see cref="IsChecked"/>, otherwise <see langword="false"/></returns>
-    protected virtual bool ShouldToggle(ItemInteractedEventArgs args) => args.Type is ItemInteractionType.MouseLeftUp or ItemInteractionType.KeyboardActivate;
+    protected virtual bool ShouldToggle(ItemInteraction interaction) => interaction is MouseUp { Button: MouseButtons.Left } or KeyboardActivated;
 
     /// <summary>
     /// Draws the indicator that is shown while this instance is checked, which is a checkmark by default
@@ -91,11 +92,11 @@ public class CheckItem : MenuItem
     }
 
     /// <inheritdoc/>
-    internal protected override void OnInteraction(ItemInteractedEventArgs args)
+    protected override void OnInteraction(ItemInteraction interaction)
     {
-        if (ShouldToggle(args)) IsChecked = !IsChecked;
+        if (ShouldToggle(interaction)) IsChecked = !IsChecked;
 
-        base.OnInteraction(args);
+        base.OnInteraction(interaction);
     }
 
     private static int GetIndicatorOffset(FontMetrics metrics)

@@ -2,53 +2,44 @@
 
 using DotTray.Direct.Coloring;
 using DotTray.Direct.Context;
+using DotTray.Direct.Interaction;
 using DotTray.Direct.Primitives;
 using DotTray.Direct.Typography;
-using System;
 
 /// <summary>
 /// Represents a popup menu item
 /// </summary>
-public class MenuItem : MenuItemBase
+public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
 {
     private const float ArrowWidthRatio = 2f / 3f;
     private const float ArrowGapRatio = 1f;
     private const float ArrowRightPaddingRatio = 0.2f;
     private const float StrokeScale = 1.5f;
 
-    /// <summary>
-    /// <see langword="true"/> if this instance is hovered over or focused by the keyboard navigation, otherwise <see langword="false"/>
-    /// </summary>
-    protected bool isHovering;
+    private bool isFocused;
 
     /// <summary>
-    /// The background brush matching the current state (disabled, hovered or normal)
+    /// The background brush matching the current state (disabled, focused or normal)
     /// </summary>
     protected virtual IDirectBrush CurrentBackground => IsDisabled
         ? (BackgroundDisabled ?? DirectDefaultStyles.ItemBackgroundDisabled)
-        : (isHovering ? (BackgroundHover ?? DirectDefaultStyles.ItemBackgroundHover) : (Background ?? DirectDefaultStyles.ItemBackground));
+        : (isFocused ? (BackgroundHover ?? DirectDefaultStyles.ItemBackgroundHover) : (Background ?? DirectDefaultStyles.ItemBackground));
 
     /// <summary>
-    /// The foreground brush matching the current state (disabled, hovered or normal)
+    /// The foreground brush matching the current state (disabled, focused or normal)
     /// </summary>
     protected virtual IDirectBrush CurrentForeground => IsDisabled
         ? (ForegroundDisabled ?? DirectDefaultStyles.ItemForegroundDisabled)
-        : (isHovering ? (ForegroundHover ?? DirectDefaultStyles.ItemForegroundHover) : (Foreground ?? DirectDefaultStyles.ItemForeground));
+        : (isFocused ? (ForegroundHover ?? DirectDefaultStyles.ItemForegroundHover) : (Foreground ?? DirectDefaultStyles.ItemForeground));
 
     /// <summary>
-    /// <inheritdoc/>
+    /// Fires for every interaction aimed at this instance, after <see cref="OnInteraction(ItemInteraction)"/>
     /// </summary>
     /// <remarks>
-    /// This is the same value as <see cref="IsDisabled"/>
+    /// Set <see cref="ItemInteraction.Handled"/> to stop the default action of the menu for the interaction.<br/>
+    /// A disabled item does not raise this
     /// </remarks>
-    internal protected sealed override bool IgnoreInteraction => IsDisabled;
-    /// <summary>
-    /// <inheritdoc/>
-    /// </summary>
-    /// <remarks>
-    /// This value is superseded by <see cref="Items"/>
-    /// </remarks>
-    internal protected sealed override MenuItemCollection SubmenuItems => base.SubmenuItems;
+    public Action<ItemInteraction>? Interacted { get; set; }
 
     /// <summary>
     /// The background color, or <see langword="null"/> to inherit from <see cref="DirectDefaultStyles.ItemBackground"/>
@@ -181,26 +172,68 @@ public class MenuItem : MenuItemBase
             if (field.Equals(value)) return;
 
             field = value;
-            if (field) isHovering = false;
+            if (field) isFocused = false;
             Update();
         }
     } = false;
 
     /// <summary>
-    /// Items that should be shown in a submenu popup
+    /// The key that activates this instance while the menu is open, or <see langword="null"/> for none
     /// </summary>
     /// <remarks>
-    /// If <see cref="MenuItemCollection.IsEmpty"/>, no submenu popup will appear
+    /// The first occurrence of the key in <see cref="Text"/> is underlined while the access keys are shown. The key works even if it is not part of the text
     /// </remarks>
-    public MenuItemCollection Items => SubmenuItems;
+    public virtual char? AccessKey
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+
+            field = value;
+            Update();
+        }
+    } = null;
+
+    /// <summary>
+    /// The submenu of this instance
+    /// </summary>
+    /// <remarks>
+    /// If <see cref="PopupMenu.Items"/> is empty, no submenu popup will appear and no arrow is shown.<br/>
+    /// Use <see cref="SetSubmenu{TMenu}(Action{TMenu}?)"/> to use your own type of menu
+    /// </remarks>
+    public PopupMenu Submenu { get; private set; } = new PopupMenu();
 
     /// <summary>
     /// Default configuration for <see cref="MenuItem"/>
     /// </summary>
     public MenuItem() { }
 
+    /// <summary>
+    /// Replaces <see cref="Submenu"/> with a new menu of type <typeparamref name="TMenu"/>
+    /// </summary>
+    /// <remarks>
+    /// This works inside the configuration of the item and afterwards. The previous submenu and its items are discarded
+    /// </remarks>
+    /// <typeparam name="TMenu">The type of the menu</typeparam>
+    /// <param name="configure">The configuration of the menu</param>
+    /// <returns>The created menu</returns>
+    public TMenu SetSubmenu<TMenu>(Action<TMenu>? configure = null) where TMenu : PopupMenu, new()
+    {
+        var menu = new TMenu();
+        configure?.Invoke(menu);
+
+        var previous = Submenu;
+        Submenu = menu;
+
+        Owner?.ReplaceSubmenu(this, previous, menu);
+        Update();
+
+        return menu;
+    }
+
     /// <inheritdoc/>
-    internal protected override void Initialize() => isHovering = false;
+    internal protected override void Prepare() => isFocused = false;
 
     /// <summary>
     /// Measures the content area, which is the <see cref="Text"/> by default
@@ -221,11 +254,30 @@ public class MenuItem : MenuItemBase
     protected virtual void DrawBackground(DrawingContext context, Rect bounds) => context.FillRect(bounds, CurrentBackground);
 
     /// <summary>
-    /// Draws the content area, which is the <see cref="Text"/> by default
+    /// Draws the content area, which is <see cref="Text"/> by default
     /// </summary>
     /// <param name="context">Context for drawing this instance</param>
     /// <param name="bounds">The bounds of the content area, spanning the full item height</param>
-    protected virtual void DrawContent(DrawingContext context, Rect bounds) => context.WriteRect(bounds, Text, TextInfo, CurrentForeground);
+    protected virtual void DrawContent(DrawingContext context, Rect bounds) => DrawText(context, bounds, CurrentForeground);
+
+    /// <summary>
+    /// Draws <see cref="Text"/> and underlines the <see cref="AccessKey"/> while <see cref="DrawingContext.MnemonicsVisible"/> is <see langword="true"/>
+    /// </summary>
+    /// <param name="context">Context for drawing this instance</param>
+    /// <param name="bounds">The bounds the text is drawn into</param>
+    /// <param name="brush">The brush of the text</param>
+    protected virtual void DrawText(DrawingContext context, Rect bounds, IDirectBrush brush)
+    {
+        int? underline = null;
+
+        if (context.MnemonicsVisible && AccessKey.HasValue)
+        {
+            var index = Text.IndexOf(AccessKey.Value, StringComparison.OrdinalIgnoreCase);
+            if (index >= 0) underline = index;
+        }
+
+        context.WriteRect(bounds, Text, TextInfo, brush, underline);
+    }
 
     /// <inheritdoc/>
     /// <remarks>
@@ -234,9 +286,7 @@ public class MenuItem : MenuItemBase
     internal protected override Dim Measure(MeasuringContext context)
     {
         var content = MeasureContent(context);
-        if (SubmenuItems.IsEmpty) return content;
-
-        return new Dim(content.Width + GetArrowReservedWidth(context.GetFontMetrics(TextInfo)), content.Height);
+        return Submenu.Items.IsEmpty ? content : new Dim(content.Width + GetArrowReservedWidth(context.GetFontMetrics(TextInfo)), content.Height);
     }
 
     /// <inheritdoc/>
@@ -249,7 +299,7 @@ public class MenuItem : MenuItemBase
 
         DrawBackground(context, bounds);
 
-        if (SubmenuItems.IsEmpty)
+        if (Submenu.Items.IsEmpty)
         {
             DrawContent(context, bounds);
             return;
@@ -268,23 +318,39 @@ public class MenuItem : MenuItemBase
             arrowHeight), CurrentForeground, Direction.Right, metrics.StrokeThicknessOrEstimate * StrokeScale);
     }
 
-    /// <inheritdoc/>
-    internal protected override void OnInteraction(ItemInteractedEventArgs args)
+    /// <summary>
+    /// Called for every interaction aimed at this instance, before <see cref="Interacted"/>
+    /// </summary>
+    /// <remarks>
+    /// Override this to give an item behavior of its own. A disabled item is not interacted with.<br/>
+    /// Setting <see cref="ItemInteraction.Handled"/> here stops the default action of the menu, same as in <see cref="Interacted"/>
+    /// </remarks>
+    /// <param name="interaction">The interaction that occurred</param>
+    protected virtual void OnInteraction(ItemInteraction interaction) { }
+
+    void IInteractive.OnInteraction(ItemInteraction interaction)
     {
-        switch (args.Type)
+        if (IsDisabled)
         {
-            case ItemInteractionType.MouseEnter or ItemInteractionType.KeyboardFocus:
-                isHovering = true;
+            if (interaction is not MouseWheel) interaction.Handled = true;
+            return;
+        }
+
+        switch (interaction)
+        {
+            case FocusGained:
+                isFocused = true;
                 Update();
                 break;
 
-            case ItemInteractionType.MouseLeave or ItemInteractionType.KeyboardBlur:
-                isHovering = false;
+            case FocusLost:
+                isFocused = false;
                 Update();
                 break;
         }
 
-        base.OnInteraction(args);
+        OnInteraction(interaction);
+        Interacted?.Invoke(interaction);
     }
 
     private static int GetArrowReservedWidth(FontMetrics metrics)
