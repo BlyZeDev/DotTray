@@ -44,7 +44,7 @@ using (var handler = new DefaultPopupMenuHandler())
 {
     handler.Items.Add(new MenuItem { Text = "Exit", Clicked = _ => cts.Cancel() });
 
-    using (var icon = NotifyIcon.Run(IconSource.FromFile("app.ico"), handler, cts.Token))
+    using (var icon = NotifyIcon.Create(IconSource.FromFile("app.ico"), handler, cts.Token))
     {
         icon.SetToolTip("My first tray icon");
         cts.Token.WaitHandle.WaitOne(); // keep the app alive until "Exit" is clicked
@@ -52,14 +52,15 @@ using (var handler = new DefaultPopupMenuHandler())
 }
 ```
 
-Left- or right-click the icon to open the menu.
+Left- or right-click the icon to open the menu. Keyboard users can also open it with Enter, Space or the Menu key while the icon is focused (Win+B).
 
 ## Features
 
 - **NativeAOT and trimming compatible:** no reflection, no runtime code generation.
 - **Lightweight:** talks directly to the Win32 shell API. No WinForms, no WPF, no dependencies.
 - **Live menu updates:** change, add or remove items from any thread, even while the menu is open.
-- **Dark mode:** the native menu follows the Windows theme.
+- **Dark mode:** the native menu follows the Windows theme, also when it is switched while your app runs.
+- **Keyboard accessible:** Enter, Space and the Menu key open the menu, access keys (`&File`) work like in every native menu.
 - **Changeable icon:** swap the icon at runtime, eg. for status icons.
 - **Icons from anywhere:** `.ico` files, streams, byte arrays or existing `HICON`s.
 - **Balloon notifications, tooltips, show/hide.**
@@ -70,10 +71,10 @@ Left- or right-click the icon to open the menu.
 
 ```csharp
 // Blocks until the icon is shown
-var icon = NotifyIcon.Run(IconSource.FromFile("app.ico"), handler);
+var icon = NotifyIcon.Create(IconSource.FromFile("app.ico"), handler);
 
 // Or asynchronously
-var icon = await NotifyIcon.RunAsync(IconSource.FromFile("app.ico"), handler);
+var icon = await NotifyIcon.CreateAsync(IconSource.FromFile("app.ico"), handler);
 
 // Change it at any time
 icon.SetIcon(IconSource.FromFile("busy.ico"));
@@ -92,15 +93,19 @@ Sources are validated when created (`InvalidDataException` for non-`.ico` data) 
 
 ### Icon id
 
-Windows remembers user settings like *"always show this icon"* per icon id. By default every run gets a random id. Pass a fixed `Guid` to keep those settings across restarts:
+Windows remembers user settings like *"always show this icon"* per icon. By default DotTray lets Windows identify the icon by the path of your executable and a number that is unique within your process (the first icon gets 1, the second 2, ...). As long as your app creates its icons in the same order, those settings are kept across restarts. This is the right choice for almost every app.
+
+If you need an identity that doesn't depend on the order of creation, pass a fixed `Guid`:
 
 ```csharp
-var icon = NotifyIcon.Run(source, handler, new Guid("6f1f6d2a-3c41-4c5e-9a57-2b7f0d6c9e11"), cts.Token);
+var icon = NotifyIcon.Create(source, handler, new Guid("6f1f6d2a-3c41-4c5e-9a57-2b7f0d6c9e11"), cts.Token);
+
+if (icon.Id is null) Console.WriteLine("Windows refused the id, the icon is identified automatically instead");
 ```
 
-> [!WARNING]
-> Windows binds a fixed id to the path of the executable that first used it ([docs](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-notifyicondataw#troubleshooting)).
-> For unsigned executables, using it from another path (eg. Debug and Release builds) throws an `InvalidOperationException`. Two running instances can't use the same id either.
+> [!NOTE]
+> Windows binds a fixed id to the path of the executable that first used it ([docs](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-notifyicondataw#troubleshooting)) and allows only one icon per id at a time.
+> If Windows refuses the id, eg. from another path (Debug and Release builds) or from a second running instance, the icon is still shown, identified automatically, and `icon.Id` is `null`.
 
 ## The default popup menu
 
@@ -110,10 +115,10 @@ var icon = NotifyIcon.Run(source, handler, new Guid("6f1f6d2a-3c41-4c5e-9a57-2b7
 | --- | --- |
 | `MenuItem` | A clickable entry. |
 | `CheckItem` | An entry with a check mark. `IsChecked` is toggled automatically before `Clicked` runs. |
-| `SubmenuItem` | Opens a nested menu from its own `Items`. While empty, it behaves like a normal `MenuItem`. |
+| `SubmenuItem` | Opens a nested menu from its own `Items`. It can't be clicked itself and is shown disabled while empty. |
 | `SeparatorItem.Instance` | A separator line. |
 
-All entries have `Text`, `IsDisabled` and `Clicked` (an `Action<T>` that receives the item itself).
+All entries have `Text` and `IsDisabled`. `MenuItem` and `CheckItem` also have `Clicked` (an `Action<T>` that receives the item itself).
 
 ```csharp
 var status = new MenuItem { Text = "Status: Idle", IsDisabled = true };
@@ -126,6 +131,14 @@ handler.Items.AddRange([status, autoStart, SeparatorItem.Instance, more]);
 status.Text = "Status: Working...";
 more.Items.Remove(more.Items[0]);
 ```
+
+### Access keys
+
+An `&` in `Text` marks the next character as the access key: `"&Open"` underlines the O and pressing O while the menu is open clicks the item. Windows only shows the underline while the keyboard is used, unless *Underline access keys* is turned on in the accessibility settings.
+
+To show a plain `&`, write it twice (`"Save && Exit"`). For text you don't control, like file names, use `MenuItemBase.EscapeMnemonics(text)`.
+
+### Collections
 
 `Items` is a thread-safe `MenuItemCollection` (`Add`, `AddRange`, `Insert`, `Move`, `Remove`, `Clear`, ...). Enumerating it returns a snapshot.
 
@@ -143,11 +156,13 @@ icon.ShowBalloon(new BalloonNotification
     Title = "Download finished",       // required, truncated to MaxTitleLength
     Message = "Your file is ready.",   // required and not empty, truncated to MaxMessageLength
     Icon = BalloonNotificationIcon.Info, // None (default), Info, Warning, Error or User (your tray icon)
-    NoSound = false
+    NoSound = false,                     // true plays no sound
+    Realtime = false,                    // true drops the balloon if it can't be shown right now
+    RespectQuietTime = false             // true hides it in the first hour after a user's first logon on a new machine
 });
 ```
 
-Windows 10 and 11 show balloons as toast notifications.
+Windows 10 and 11 show balloons as toast notifications. `RespectQuietTime` is not Focus Assist or Do Not Disturb, Windows applies those on its own.
 
 ## Interaction events
 
@@ -172,12 +187,13 @@ icon.Interacted += args =>
 - `Dispose()` owns the lifetime: it removes the icon and waits until its thread has ended. It can be called multiple times, from any thread, **including from a `Clicked` or `Interacted` callback**. There it returns immediately and the icon is removed once the callback is done.
 - Cancelling the optional `CancellationToken` also removes the icon, the same as `Dispose()` without waiting.
 - After the icon is stopped, its methods throw `ObjectDisposedException`.
-- `Run` / `RunAsync` throw if the icon can't be created, eg. `InvalidOperationException` when Windows refuses the icon id.
+- `Create` / `CreateAsync` throw `InvalidOperationException` if Windows refuses to add the icon at all. Cancelling the token while they wait throws `OperationCanceledException`, the icon is removed again.
+- An exception thrown in a callback removes the icon and is then rethrown as an unhandled exception. Catch exceptions in your callbacks if your app should keep running.
 
 > [!IMPORTANT]
 > Each icon runs on its own STA thread. `Clicked` callbacks, `Interacted` and all handler methods run on that thread: marshal to your UI thread when touching WPF/WinForms, and move long-running work to a `Task`.
 >
-> The icon thread keeps the process alive until the icon is disposed or its token is cancelled.
+> The icon thread is a background thread and doesn't keep your process alive. A tray-only app has to block itself, eg. with `cts.Token.WaitHandle.WaitOne()` like in the [Quickstart](#quickstart). Dispose the icon before your app exits, otherwise Windows shows it until the mouse moves over it.
 
 ## Custom handlers
 

@@ -19,10 +19,10 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <IncludeSymbols>True</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
-    <Version>3.1.0</Version>
-    <PackageReleaseNotes>- Changed IconSource implementation to improve icon handling
-- Added SetIcon to NotifyIcon&lt;THandler&gt;
-- Added MenuItemCollection in place of ObservableCollection</PackageReleaseNotes>
+    <Version>3.2.0</Version>
+    <PackageReleaseNotes>- Balloon Notification now includes RespectQuietTime and Realtime
+- NotifyIcon now runs as Background Thread
+- SubmenuItem without child items is now disabled and can generally not be clicked anymore</PackageReleaseNotes>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 
