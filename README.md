@@ -61,7 +61,7 @@ Left- or right-click the icon to open the menu.
 - **Live menu updates:** change, add or remove items from any thread, even while the menu is open.
 - **Dark mode:** the native menu follows the Windows theme.
 - **Changeable icon:** swap the icon at runtime, eg. for status icons.
-- **Icons from anywhere:** `.ico` files, streams, byte arrays, embedded resources or existing `HICON`s.
+- **Icons from anywhere:** `.ico` files, streams, byte arrays or existing `HICON`s.
 - **Balloon notifications, tooltips, show/hide.**
 - **Self-healing:** the icon comes back after an Explorer restart, after sleep, and when the app starts before the taskbar (autostart).
 - **Extensible:** derive from the default menu, write a `PopupMenuHandler`, or implement `INotifyIconHandler` yourself.
@@ -72,8 +72,8 @@ Left- or right-click the icon to open the menu.
 // Blocks until the icon is shown
 var icon = NotifyIcon.Run(IconSource.FromFile("app.ico"), handler);
 
-// Or asynchronously, here with an embedded resource
-var icon = await NotifyIcon.RunAsync(IconSource.FromResource<Program>("app.ico"), handler);
+// Or asynchronously
+var icon = await NotifyIcon.RunAsync(IconSource.FromFile("app.ico"), handler);
 
 // Change it at any time
 icon.SetIcon(IconSource.FromFile("busy.ico"));
@@ -83,7 +83,6 @@ icon.SetIcon(IconSource.FromFile("busy.ico"));
 | --- | --- |
 | `IconSource.FromFile(path)` | Re-read every time it is applied. |
 | `IconSource.FromStream(stream)` / `FromBytes(data)` | Copied once, the stream is not needed afterwards. |
-| `IconSource.FromResource<TAnchor>(name)` / `FromResource(assembly, name)` | Embedded with `<EmbeddedResource Include="app.ico" />`. `name` can be the full manifest name or its unique end (`app.ico`, `Assets/app.ico`). Works with single-file and AOT publishing. |
 | `IconSource.FromHandle(hIcon)` | Copied every time it is applied. **You** own the handle and must keep it valid while the source is used. |
 
 Sources are validated when created (`InvalidDataException` for non-`.ico` data) and can be reused, so you can create your status icons once and switch between them.
