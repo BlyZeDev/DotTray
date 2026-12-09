@@ -1,4 +1,4 @@
- <div align="center">
+<div align="center">
 
 <img src="https://github.com/BlyZeDev/DotTray/blob/master/icon.png" alt="DotTray Icon" width="128" height="128" />
 
@@ -15,20 +15,14 @@
 ## Table of Contents
 
 - [Installation](#installation)
-- [1. Quickstart](#1-quickstart)
-- [2. Features](#2-features)
-  - [Highlights](#highlights)
-  - [Creating an icon](#creating-an-icon)
-  - [The default popup menu](#the-default-popup-menu)
-  - [Tooltips and visibility](#tooltips-and-visibility)
-  - [Balloon notifications](#balloon-notifications)
-  - [Interaction events](#interaction-events)
-  - [Lifetime and cleanup](#lifetime-and-cleanup)
-  - [Complete example](#complete-example)
-- [3. Extension](#3-extension)
-  - [Option A: `INotifyIconHandler`](#option-a-inotifyiconhandler-complete-control)
-  - [Option B: `PopupMenuHandler`](#option-b-popupmenuhandler-menu-outline)
-  - [Which one should I choose?](#which-one-should-i-choose)
+- [Quickstart](#quickstart)
+- [Features](#features)
+- [Icons](#icons)
+- [The default popup menu](#the-default-popup-menu)
+- [Tooltips, visibility and balloons](#tooltips-visibility-and-balloons)
+- [Interaction events](#interaction-events)
+- [Lifetime and threading](#lifetime-and-threading)
+- [Custom handlers](#custom-handlers)
 - [Requirements](#requirements)
 
 ---
@@ -39,455 +33,228 @@
 dotnet add package DotTray
 ```
 
-or via the Package Manager Console:
-
-```powershell
-Install-Package DotTray
-```
-
----
-
-## 1. Quickstart
-
-The absolute minimum: show an icon in the system tray with a tiny popup menu that has an **Exit** entry.
-
-> [!NOTE]
-> The icon source must be a path to an **`.ico`** file (or an existing icon handle, see [Creating an icon](#creating-an-icon)).
+## Quickstart
 
 ```csharp
 using DotTray;
 using DotTray.Items;
 
 using (var cts = new CancellationTokenSource())
+using (var handler = new DefaultPopupMenuHandler())
 {
-    // 1. Create the handler that provides the popup menu
-    using (var handler = new DefaultPopupMenuHandler())
+    handler.Items.Add(new MenuItem { Text = "Exit", Clicked = _ => cts.Cancel() });
+
+    using (var icon = NotifyIcon.Run(IconSource.FromFile("app.ico"), handler, cts.Token))
     {
-        handler.Items.Add(new MenuItem
-        {
-            Text = "Exit",
-            Clicked = _ => cts.Cancel()
-        });
-
-        // 2. Show the icon
-        using (var icon = NotifyIcon.Run("app.ico", handler, cts.Token))
-        {
-            icon.SetToolTip("My first tray icon");
-
-            // 3. Keep the app alive until "Exit" is clicked
-            cts.Token.WaitHandle.WaitOne();
-        }
+        icon.SetToolTip("My first tray icon");
+        cts.Token.WaitHandle.WaitOne(); // keep the app alive until "Exit" is clicked
     }
 }
 ```
 
-That's it. Left- or right-click the icon to open the menu.
+Left- or right-click the icon to open the menu.
 
-> [!IMPORTANT]
-> The icon runs on its own background thread. If your `Main` method returns, the process ends and the icon disappears, so make sure your app stays alive (as done above with `WaitOne()`, or with a console loop, a hosted service, etc.).
+## Features
 
----
+- **NativeAOT and trimming compatible:** no reflection, no runtime code generation.
+- **Lightweight:** talks directly to the Win32 shell API. No WinForms, no WPF, no dependencies.
+- **Live menu updates:** change, add or remove items from any thread, even while the menu is open.
+- **Dark mode:** the native menu follows the Windows theme.
+- **Changeable icon:** swap the icon at runtime, eg. for status icons.
+- **Icons from anywhere:** `.ico` files, streams, byte arrays, embedded resources or existing `HICON`s.
+- **Balloon notifications, tooltips, show/hide.**
+- **Self-healing:** the icon comes back after an Explorer restart, after sleep, and when the app starts before the taskbar (autostart).
+- **Extensible:** derive from the default menu, write a `PopupMenuHandler`, or implement `INotifyIconHandler` yourself.
 
-## 2. Features
-
-### Highlights
-
-| Feature | Description |
-| --- | --- |
-| **NativeAOT compatible** | The library is marked with `IsAotCompatible`. It works with trimming and `PublishAot` without reflection or runtime code generation. |
-| **Lightweight** | Talks directly to the Win32 shell API. No WinForms, no WPF, no other dependencies. |
-| **Live menu updates** | Change an item's text, disabled state, or checked state, or add/remove items while the menu is open, and it refreshes instantly. |
-| **Dark mode** | The native popup menu opts into the Windows dark mode, following the system theme. |
-| **Balloon notifications** | Show balloon/toast style messages with title, message, icon, and optional sound. |
-| **Tooltips** | Set and update the hover tooltip at any time. |
-| **Show / Hide** | Toggle the visibility of the icon without destroying it. |
-| **Self-healing** | The icon is automatically restored when Explorer restarts (taskbar re-creation) or the PC resumes from sleep. |
-| **Multiple icons** | Run as many icons as you want side by side, each with its own handler. |
-| **Fully extensible** | Replace the menu entirely by implementing `INotifyIconHandler` or `PopupMenuHandler`. |
-| **Async & sync API** | `NotifyIcon.Run(...)` and `NotifyIcon.RunAsync(...)`. |
-| **Cancellation support** | Stop an icon at any time using a `CancellationToken`. |
-
-### Creating an icon
+## Icons
 
 ```csharp
-// Blocking until the icon is ready
-NotifyIcon<DefaultPopupMenuHandler> icon = NotifyIcon.Run("app.ico", handler, cancellationToken);
+// Blocks until the icon is shown
+var icon = NotifyIcon.Run(IconSource.FromFile("app.ico"), handler);
 
-// Asynchronous variant
-NotifyIcon<DefaultPopupMenuHandler> icon = await NotifyIcon.RunAsync("app.ico", handler, cancellationToken);
+// Or asynchronously, here with an embedded resource
+var icon = await NotifyIcon.RunAsync(IconSource.FromResource<Program>("app.ico"), handler);
+
+// Change it at any time
+icon.SetIcon(IconSource.FromFile("busy.ico"));
 ```
 
-`IconSource` converts **implicitly** from two kinds of values:
+| Source | Notes |
+| --- | --- |
+| `IconSource.FromFile(path)` | Re-read every time it is applied. |
+| `IconSource.FromStream(stream)` / `FromBytes(data)` | Copied once, the stream is not needed afterwards. |
+| `IconSource.FromResource<TAnchor>(name)` / `FromResource(assembly, name)` | Embedded with `<EmbeddedResource Include="app.ico" />`. `name` can be the full manifest name or its unique end (`app.ico`, `Assets/app.ico`). Works with single-file and AOT publishing. |
+| `IconSource.FromHandle(hIcon)` | Copied every time it is applied. **You** own the handle and must keep it valid while the source is used. |
 
-| Source | Example | Notes |
-| --- | --- | --- |
-| `string` (path) | `"C:\\path\\to\\app.ico"` | Must point to an existing `.ico` file, otherwise `ArgumentException` or `FileNotFoundException` is thrown. |
-| `nint` (icon handle, `HICON`) | `myHIcon` | The handle is copied. **You remain responsible** for destroying your own handle. |
+Sources are validated when created (`InvalidDataException` for non-`.ico` data) and can be reused, so you can create your status icons once and switch between them.
 
 > [!TIP]
-> For the best result, use an `.ico` file that contains a **16x16 and/or 32x32** variant with a **32-bit color depth including an alpha channel**.
+> Use an `.ico` with **16x16, 20x20, 24x24 and 32x32** images in **32-bit color**. DotTray picks the best size for the current display scaling.
 
-### The default popup menu
+### Icon id
 
-`DefaultPopupMenuHandler` renders a native Win32 popup menu when the icon is clicked (left or right). Its content is the `Items` collection, an `ObservableCollection<ItemBase>`.
+Windows remembers user settings like *"always show this icon"* per icon id. By default every run gets a random id. Pass a fixed `Guid` to keep those settings across restarts:
+
+```csharp
+var icon = NotifyIcon.Run(source, handler, new Guid("6f1f6d2a-3c41-4c5e-9a57-2b7f0d6c9e11"), cts.Token);
+```
+
+> [!WARNING]
+> Windows binds a fixed id to the path of the executable that first used it. Using it from another path (eg. Debug and Release builds) or from two running instances throws an `InvalidOperationException`.
+
+## The default popup menu
+
+`DefaultPopupMenuHandler` shows a native Win32 menu built from its `Items`.
 
 | Item | Description |
 | --- | --- |
-| `MenuItem` | A normal clickable entry. |
-| `CheckItem` | A clickable entry with a check mark. The check state is **toggled automatically** on click. |
-| `SubmenuItem` | An entry that opens a nested menu. Has its own `Items` collection (nesting is unlimited). |
-| `SeparatorItem.Instance` | A horizontal separator line. |
+| `MenuItem` | A clickable entry. |
+| `CheckItem` | An entry with a check mark. `IsChecked` is toggled automatically before `Clicked` runs. |
+| `SubmenuItem` | Opens a nested menu from its own `Items`. While empty, it behaves like a normal `MenuItem`. |
+| `SeparatorItem.Instance` | A separator line. |
 
-`MenuItem`, `CheckItem` and `SubmenuItem` share these properties:
-
-| Property | Description |
-| --- | --- |
-| `Text` | The displayed text. |
-| `IsDisabled` | Grays out the item and makes it unclickable. |
-| `Clicked` | `Action<T>` invoked when the item is clicked. The item itself is passed as argument. |
-| `IsChecked` | *(`CheckItem` only)* The current check state. |
+All entries have `Text`, `IsDisabled` and `Clicked` (an `Action<T>` that receives the item itself).
 
 ```csharp
-using DotTray;
-using DotTray.Items;
+var status = new MenuItem { Text = "Status: Idle", IsDisabled = true };
+var autoStart = new CheckItem { Text = "Start with Windows", Clicked = item => Console.WriteLine(item.IsChecked) };
+var more = new SubmenuItem { Text = "More", Items = { new MenuItem { Text = "About" }, SeparatorItem.Instance, new MenuItem { Text = "Help" } } };
 
-using (var handler = new DefaultPopupMenuHandler())
-{
-    // Normal item
-    var open = new MenuItem
-    {
-        Text = "Open",
-        Clicked = item => Console.WriteLine("Open clicked!")
-    };
+handler.Items.AddRange([status, autoStart, SeparatorItem.Instance, more]);
 
-    // Check item, IsChecked is toggled automatically before Clicked is invoked
-    var autoStart = new CheckItem
-    {
-        Text = "Start with Windows",
-        IsChecked = true,
-        Clicked = item => Console.WriteLine($"Auto start is now {item.IsChecked}")
-    };
-
-    // Disabled item
-    var comingSoon = new MenuItem { Text = "Coming soon...", IsDisabled = true };
-
-    // Submenu
-    var more = new SubmenuItem { Text = "More" };
-    more.Items.Add(new MenuItem { Text = "About", Clicked = _ => Console.WriteLine("About") });
-    more.Items.Add(SeparatorItem.Instance);
-    more.Items.Add(new MenuItem { Text = "Help", Clicked = _ => Console.WriteLine("Help") });
-
-    handler.Items.Add(open);
-    handler.Items.Add(autoStart);
-    handler.Items.Add(comingSoon);
-    handler.Items.Add(SeparatorItem.Instance);
-    handler.Items.Add(more);
-}
+// Later, from any thread, an open menu is rebuilt in place
+status.Text = "Status: Working...";
+more.Items.Remove(more.Items[0]);
 ```
 
-#### Changing the menu at runtime
+`Items` is a thread-safe `MenuItemCollection` (`Add`, `AddRange`, `Insert`, `Move`, `Remove`, `Clear`, ...). Enumerating it returns a snapshot.
 
-Items can be changed whenever you like, even while the menu is currently open. The menu is rebuilt and reopened in place.
+The handler can be shared by several icons. `CloseMenu()` closes an open menu from any thread and `IsOpen` tells you whether it is open.
 
-```csharp
-open.Text = "Open (3 new)";    // updates the text
-comingSoon.IsDisabled = false; // enables the item
-autoStart.IsChecked = false;   // unchecks the item
-menu.Items.Remove(open);       // removes the item
-```
-
-> [!NOTE]
-> `Clicked` callbacks (and the `Interacted` event) are raised on the icon's **background STA thread**. If you need to touch a UI framework, marshal back to your UI thread. Avoid long-running work in the callback, run it on another thread or `Task` instead.
-
-### Tooltips and visibility
+## Tooltips, visibility and balloons
 
 ```csharp
-icon.SetToolTip("Hello from the tray!"); // set or change the tooltip
-icon.SetToolTip(null); // remove the tooltip
+icon.SetToolTip("Hello from the tray!"); // null removes it, truncated to NotifyIcon.MaxToolTipLength
+icon.Hide();                              // keeps running, IsVisible is false
+icon.Show();
 
-icon.Hide(); // hide the icon (it keeps running)
-icon.Show(); // show it again
-
-Console.WriteLine(icon.IsVisible); // current visibility
-```
-
-Texts longer than the maximum Windows tooltip length are truncated automatically.
-
-### Balloon notifications
-
-Balloon notifications are shown next to the icon (Windows displays them as toast notifications).
-
-```csharp
 icon.ShowBalloon(new BalloonNotification
 {
-    Title = "Download finished",
-    Message = "Your file is ready.",
-    Icon = BalloonNotificationIcon.Info,
+    Title = "Download finished",       // required, truncated to MaxTitleLength
+    Message = "Your file is ready.",   // required and not empty, truncated to MaxMessageLength
+    Icon = BalloonNotificationIcon.Info, // None (default), Info, Warning, Error or User (your tray icon)
     NoSound = false
 });
 ```
 
-| Property | Description |
-| --- | --- |
-| `Title` | *(required)* The title. Truncated to the Windows limit. |
-| `Message` | *(required)* The message. Truncated to the Windows limit. |
-| `Icon` | `None` (default), `Info`, `Warning`, `Error`, or `User` (shows **your tray icon** as the large balloon icon). |
-| `NoSound` | `true` to suppress the notification sound. Default is `false`. |
+Windows 10 and 11 show balloons as toast notifications.
 
-### Interaction events
-
-Every interaction with the icon (or its balloons) is reported through the `Interacted` event:
+## Interaction events
 
 ```csharp
 icon.Interacted += args =>
 {
-    Console.WriteLine($"{args.Type} at {args.MousePosition.X}, {args.MousePosition.Y}");
-
-    if (args.Type is IconInteractionType.BalloonUserClick)
-    {
-        Console.WriteLine("The user clicked the balloon!");
-    }
+    if (args.Type is IconInteractionType.BalloonUserClick) Console.WriteLine("Balloon clicked");
 };
 ```
 
-`MousePosition` contains the cursor position in **screen coordinates**. The available `IconInteractionType` values are:
+`args.MousePosition` is in screen coordinates.
 
-| Category | Values |
+| Category | `IconInteractionType` values |
 | --- | --- |
 | **Mouse** | `MouseMove`, `LeftButtonDown`, `LeftButtonUp`, `LeftButtonDoubleClick`, `RightButtonDown`, `RightButtonUp`, `MiddleButtonDown`, `MiddleButtonUp` |
 | **Selection / Menu** | `Select`, `KeySelect`, `ContextMenu` |
 | **Balloons** | `BalloonShow`, `BalloonHide`, `BalloonTimeout`, `BalloonUserClick` |
-| **Rich popup (hover)** | `PopupOpen`, `PopupClose` |
+| **Hover** | `PopupOpen`, `PopupClose` |
 
-### Lifetime and cleanup
+## Lifetime and threading
 
-- `NotifyIcon<THandler>` implements `IDisposable`. Disposing removes the icon from the tray and stops its thread.
-- Cancelling the `CancellationToken` passed to `Run` / `RunAsync` also removes the icon.
-- `NotifyIcon.TotalIcons` tells you how many icons are currently running.
-- Each icon has a unique `Id` (`Guid`).
-- `icon.Handler` gives you access to the handler you passed in, so you can modify the menu later:
+- `Dispose()` owns the lifetime: it removes the icon and waits until its thread has ended. It can be called multiple times, from any thread, **including from a `Clicked` or `Interacted` callback**. There it returns immediately and the icon is removed once the callback is done.
+- Cancelling the optional `CancellationToken` also removes the icon, the same as `Dispose()` without waiting.
+- After the icon is stopped, its methods throw `ObjectDisposedException`.
+- `Run` / `RunAsync` throw if the icon can't be created, eg. `InvalidOperationException` when Windows refuses the icon id.
 
-```csharp
-icon.Handler.Items.Add(new MenuItem { Text = "Added later" });
+> [!IMPORTANT]
+> Each icon runs on its own STA thread. `Clicked` callbacks, `Interacted` and all handler methods run on that thread: marshal to your UI thread when touching WPF/WinForms, and move long-running work to a `Task`.
+>
+> The icon thread keeps the process alive until the icon is disposed or its token is cancelled.
+
+## Custom handlers
+
+```
+INotifyIconHandler              ← full control over every raw interaction
+  └── PopupMenuHandler          ← outline for menus / flyouts
+        └── DefaultPopupMenuHandler ← the built-in native menu
 ```
 
-> [!WARNING]
-> Do **not** call `Dispose()` on an icon from inside its own `Clicked` / `Interacted` callback. Those run on the icon's own thread, which `Dispose()` waits for. Cancel the `CancellationToken` instead (as done in the quickstart).
+| I want... | Use |
+| --- | --- |
+| The native menu, but different click behavior | Derive from `DefaultPopupMenuHandler` |
+| My own popup window or menu | Derive from `PopupMenuHandler` |
+| Every raw interaction (double clicks, middle clicks, ...) | Implement `INotifyIconHandler` |
 
-### Complete example
+### Changing the default menu's click behavior
+
+Override `Show` (left click / keyboard select) or `ShowContext` (right click / menu key). Call `OpenMenu` wherever the menu should open:
 
 ```csharp
-using DotTray;
-using DotTray.Items;
-
-using (var cts = new CancellationTokenSource())
+public sealed class MainWindowOnLeftClickHandler : DefaultPopupMenuHandler
 {
-    using (var handler = new DefaultPopupMenuHandler())
-    {
-        var status = new MenuItem { Text = "Status: Idle", IsDisabled = true };
-        var notifications = new CheckItem { Text = "Notifications", IsChecked = true };
+    private readonly Action _openMainWindow;
 
-        var test = new MenuItem { Text = "Send test balloon" };
+    public MainWindowOnLeftClickHandler(Action openMainWindow) => _openMainWindow = openMainWindow;
 
-        var settings = new SubmenuItem { Text = "Settings" };
-        settings.Items.Add(new MenuItem { Text = "General" });
-        settings.Items.Add(new MenuItem { Text = "Advanced" });
-
-        handler.Items.Add(status);
-        handler.Items.Add(SeparatorItem.Instance);
-        handler.Items.Add(notifications);
-        handler.Items.Add(test);
-        handler.Items.Add(settings);
-        handler.Items.Add(SeparatorItem.Instance);
-        handler.Items.Add(new MenuItem { Text = "Exit", Clicked = _ => cts.Cancel() });
-
-        using (var icon = await NotifyIcon.RunAsync("app.ico", handler, cts.Token))
-        {
-            icon.SetToolTip("DotTray demo");
-
-            test.Clicked = _ =>
-            {
-                status.Text = "Status: Working...";
-
-                if (notifications.IsChecked)
-                {
-                    icon.ShowBalloon(new BalloonNotification
-                    {
-                        Title = "DotTray",
-                        Message = "This is a test balloon.",
-                        Icon = BalloonNotificationIcon.User
-                    });
-                }
-            };
-
-            icon.Interacted += args =>
-            {
-                if (args.Type is IconInteractionType.BalloonUserClick)
-                {
-                    status.Text = "Status: Idle";
-                }
-            };
-
-            try
-            {
-                await Task.Delay(Timeout.Infinite, cts.Token);
-            }
-            catch (OperationCanceledException) { }
-        }
-    }
+    // Left click opens the main window, right click still opens the menu
+    protected override void Show<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) => _openMainWindow();
 }
 ```
 
----
+### `PopupMenuHandler`
 
-## 3. Extension
-
-The default popup menu is just one possible handler. Every `NotifyIcon<THandler>` delegates its interactions to a handler, and you can write your own in two ways:
-
-```
-INotifyIconHandler ← full control, one method for every interaction
-  └── PopupMenuHandler ← ready-made outline for popup menus / flyouts
-        └── DefaultPopupMenuHandler ← the built-in native Win32 menu
-```
-
-### Option A: `INotifyIconHandler` (complete control)
-
-Implement `INotifyIconHandler` if you want to decide **everything** yourself. It has a single method that is invoked for every interaction (the same ones that raise `Interacted`):
+Implement `Show` and `ShowContext`. `ShowToolTip` / `HideToolTip` (hover) are optional. If you use them, call `icon.SetToolTip(null)` so the default tooltip doesn't clash.
 
 ```csharp
-public interface INotifyIconHandler
-{
-    void HandleInteraction<THandler>(NotifyIcon<THandler> owner, NotifyIconInteractedEventArgs args) where THandler : class, INotifyIconHandler;
-}
-```
-
-**Example:** a handler without any menu. A double click shows a balloon, a middle click toggles the tooltip, and a right click exits the app.
-
-```csharp
-using DotTray;
-
-public sealed class QuickActionHandler : INotifyIconHandler
-{
-    private readonly CancellationTokenSource _exit;
-    private int _count;
-
-    public QuickActionHandler(CancellationTokenSource exit) => _exit = exit;
-
-    public void HandleInteraction<THandler>(NotifyIcon<THandler> owner, NotifyIconInteractedEventArgs args)
-        where THandler : class, INotifyIconHandler
-    {
-        switch (args.Type)
-        {
-            case IconInteractionType.LeftButtonDoubleClick:
-                _count++;
-                owner.ShowBalloon(new BalloonNotification
-                {
-                    Title = "Double click",
-                    Message = $"You double-clicked {_count} time(s).",
-                    Icon = BalloonNotificationIcon.Info
-                });
-                break;
-
-            case IconInteractionType.MiddleButtonUp:
-                owner.SetToolTip(owner.ToolTip is null ? "Hello!" : null);
-                break;
-
-            case IconInteractionType.ContextMenu:
-                _exit.Cancel();
-                break;
-        }
-    }
-}
-```
-
-Usage:
-
-```csharp
-using (var cts = new CancellationTokenSource())
-{
-    using (var icon = NotifyIcon.Run("app.ico", new QuickActionHandler(cts), cts.Token))
-    {
-        cts.Token.WaitHandle.WaitOne();
-    }
-}
-```
-
-### Option B: `PopupMenuHandler` (menu outline)
-
-Inherit from `PopupMenuHandler` if your icon should open some kind of popup (a custom menu, a flyout window, a WPF/WinForms/WinUI/Avalonia window...). The base class already maps the raw interactions for you:
-
-| Method | Called when | Required |
-| --- | --- | --- |
-| `Show(owner, mousePosition)` | The icon is selected (left click / keyboard select). | **Yes** (`abstract`) |
-| `ShowContext(owner, mousePosition)` | A context menu is requested (right click / menu key). | **Yes** (`abstract`) |
-| `ShowToolTip(owner, mousePosition)` | The user hovers the icon (`PopupOpen`). Use it for a rich tooltip. | No (`virtual`) |
-| `HideToolTip(owner, mousePosition)` | The hover ends (`PopupClose`). | No (`virtual`) |
-
-> [!TIP]
-> If you implement `ShowToolTip` / `HideToolTip`, call `icon.SetToolTip(null)` to disable the default tooltip. Showing both can clash.
-
-**Example:** a handler that opens your own flyout window on left click, a small action list on right click, and a custom hover preview.
-
-```csharp
-using DotTray;
-
 public sealed class FlyoutHandler : PopupMenuHandler
 {
-    private readonly MyFlyoutWindow _flyout = new(); // your own UI
-    private readonly MyContextWindow _context = new(); // your own UI
-    private readonly MyHoverPreview _hover = new(); // your own UI
+    private readonly MyFlyoutWindow _flyout; // your own UI
 
-    public FlyoutHandler(MyFlyoutWindow flyout, MyContextWindow context, MyHoverPreview hover)
-    {
-        _flyout = flyout;
-        _context = context;
-        _hover = hover;
-    }
+    public FlyoutHandler(MyFlyoutWindow flyout) => _flyout = flyout;
 
-    // Left click: toggle the main flyout
     protected override void Show<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition)
     {
         if (_flyout.IsOpen) _flyout.Close();
         else _flyout.OpenAt(mousePosition.X, mousePosition.Y);
     }
 
-    // Right click: show a small context window
-    protected override void ShowContext<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) => _context.OpenAt(mousePosition.X, mousePosition.Y);
-
-    // Optional: rich hover popup instead of the default tooltip
-    protected override void ShowToolTip<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) => _hover.OpenAt(mousePosition.X, mousePosition.Y);
-
-    protected override void HideToolTip<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) => _hover.Close();
+    protected override void ShowContext<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) => Show(owner, mousePosition);
 }
 ```
 
-Usage:
+### `INotifyIconHandler`
+
+One method, called for every interaction:
 
 ```csharp
-using (var cts = new CancellationTokenSource())
+public sealed class QuickActionHandler : INotifyIconHandler
 {
-    using (var icon = NotifyIcon.Run("app.ico", new FlyoutHandler(), cts.Token))
+    public void HandleInteraction<THandler>(NotifyIcon<THandler> owner, NotifyIconInteractedEventArgs args)
+        where THandler : class, INotifyIconHandler
     {
-        icon.SetToolTip(null); // disable the default tooltip because ShowToolTip is overridden
+        switch (args.Type)
+        {
+            case IconInteractionType.LeftButtonDoubleClick:
+                owner.ShowBalloon(new BalloonNotification { Title = "Hi", Message = "You double-clicked." });
+                break;
+
+            case IconInteractionType.ContextMenu:
+                owner.Dispose(); // allowed inside a callback
+                break;
+        }
     }
 }
 ```
 
-Things worth knowing when extending:
-
-- `mousePosition` is in **screen coordinates**, ready to position a window at the cursor.
-- `owner.NativeWindowHandle` is the window handle behind the icon. It can be used as the owner of child windows or menus. **Use with caution**
-- Handler methods are called on the icon's **background STA thread**, the same thread that raises `Interacted`. Marshal to your UI framework's thread if required.
-
-### Which one should I choose?
-
-| I want... | Use |
-| --- | --- |
-| The built-in native menu with items, checks and submenus | `DefaultPopupMenuHandler` |
-| My own popup window or menu on click / right-click / hover | `PopupMenuHandler` |
-| Full control over every raw interaction (double clicks, middle clicks, balloon events...) | `INotifyIconHandler` |
-
----
+`owner.NativeWindowHandle` is the window behind the icon. You can use it as the owner of your own windows, but use it with caution.
 
 ## Requirements
 
