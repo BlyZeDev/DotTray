@@ -99,7 +99,8 @@ var icon = NotifyIcon.Run(source, handler, new Guid("6f1f6d2a-3c41-4c5e-9a57-2b7
 ```
 
 > [!WARNING]
-> Windows binds a fixed id to the path of the executable that first used it. Using it from another path (eg. Debug and Release builds) or from two running instances throws an `InvalidOperationException`.
+> Windows binds a fixed id to the path of the executable that first used it ([docs](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-notifyicondataw#troubleshooting)).
+> For unsigned executables, using it from another path (eg. Debug and Release builds) throws an `InvalidOperationException`. Two running instances can't use the same id either.
 
 ## The default popup menu
 
