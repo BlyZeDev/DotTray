@@ -1,7 +1,7 @@
 ﻿namespace DotTray;
 
 /// <summary>
-/// A specialized handler designed for managing standard contextual popup menus.
+/// A specialized handler designed for managing standard contextual popup menus
 /// </summary>
 public abstract class PopupMenuHandler : INotifyIconHandler
 {
@@ -10,7 +10,7 @@ public abstract class PopupMenuHandler : INotifyIconHandler
     {
         switch (args.Type)
         {
-            case IconInteractionType.Select: Show(owner, args.MousePosition); break;
+            case IconInteractionType.Select or IconInteractionType.KeySelect: Show(owner, args.MousePosition); break;
             case IconInteractionType.ContextMenu: ShowContext(owner, args.MousePosition); break;
             case IconInteractionType.PopupOpen: ShowToolTip(owner, args.MousePosition); break;
             case IconInteractionType.PopupClose: HideToolTip(owner, args.MousePosition); break;

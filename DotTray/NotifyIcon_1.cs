@@ -10,17 +10,19 @@ using System.Threading;
 /// Represents a Notification Icon that is displayed in the Taskbar
 /// </summary>
 /// <remarks>
-/// The icon runs on its own background STA thread. All members can be called from any thread
+/// The icon runs on its own STA thread, which raises <see cref="Interacted"/> and calls the <see cref="Handler"/>. All members can be called from any thread.<br/>
 /// </remarks>
 public sealed partial class NotifyIcon<THandler> : IDisposable where THandler : class, INotifyIconHandler
 {
+    internal bool IsOnIconThread => Thread.CurrentThread == _thread;
+
     /// <summary>
-    /// The unique identifier of this <see cref="NotifyIcon{THandler}"/> instance
+    /// The fixed identifier Windows uses for this <see cref="NotifyIcon{THandler}"/> instance, or <see langword="null"/> if it is identified by its window and a number that is unique within the process
     /// </summary>
     /// <remarks>
-    /// Windows remembers user settings like "always show this icon" by this id
+    /// This is only set if the icon was created with an id and Windows accepted it, see <see cref="NotifyIcon.Create{THandler}(IconSource, THandler, Guid, System.Threading.CancellationToken)"/>
     /// </remarks>
-    public Guid Id { get; }
+    public Guid? Id => guid?.Value;
 
     /// <summary>
     /// The underlying window handle used by this <see cref="NotifyIcon{THandler}"/> instance, or <see cref="nint.Zero"/> after it stopped
@@ -58,11 +60,9 @@ public sealed partial class NotifyIcon<THandler> : IDisposable where THandler : 
     /// Fires whenever the user interacts with the <see cref="NotifyIcon{THandler}"/> or a <see cref="BalloonNotification"/>
     /// </summary>
     /// <remarks>
-    /// <b>Note:</b> This event is raised on the <see cref="NotifyIcon{THandler}"/>'s background STA thread
+    /// <b>Note:</b> This event is raised on the <see cref="NotifyIcon{THandler}"/>'s own STA thread
     /// </remarks>
     public event Action<NotifyIconInteractedEventArgs>? Interacted;
-
-    internal bool IsOnIconThread => Thread.CurrentThread == _thread;
 
     /// <summary>
     /// Replaces the displayed icon

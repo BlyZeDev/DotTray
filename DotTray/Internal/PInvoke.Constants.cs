@@ -56,6 +56,7 @@ internal static partial class PInvoke
     public const uint NIF_STATE = 0x00000008;
     public const uint NIF_INFO = 0x00000010;
     public const uint NIF_GUID = 0x00000020;
+    public const uint NIF_REALTIME = 0x00000040;
     public const uint NIF_SHOWTIP = 0x00000080;
 
     public const uint NIS_HIDDEN = 0x00000001;
@@ -67,10 +68,12 @@ internal static partial class PInvoke
     public const uint NIIF_USER = 0x00000004;
     public const uint NIIF_NOSOUND = 0x00000010;
     public const uint NIIF_LARGE_ICON = 0x00000020;
+    public const uint NIIF_RESPECT_QUIET_TIME = 0x00000080;
 
     public const uint NIM_ADD = 0x00000000;
     public const uint NIM_MODIFY = 0x00000001;
     public const uint NIM_DELETE = 0x00000002;
+    public const uint NIM_SETFOCUS = 0x00000003;
     public const uint NIM_SETVERSION = 0x00000004;
 
     public const uint NOTIFYICON_VERSION_4 = 4;
@@ -84,6 +87,7 @@ internal static partial class PInvoke
     public const uint IMAGE_ICON = 1;
 
     public const int ERROR_CLASS_ALREADY_EXISTS = 1410;
+    public const int ERROR_TIMEOUT = 1460;
 
     public const uint MSGFLT_ALLOW = 1;
 
@@ -91,5 +95,9 @@ internal static partial class PInvoke
 
     public const nint DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4;
 
+    public const int PreferredAppModeDefault = 0;
     public const int PreferredAppModeAllowDark = 1;
+
+    public const int Windows10Build1809 = 17763;
+    public const int Windows10Build1903 = 18362;
 }

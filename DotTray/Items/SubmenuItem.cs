@@ -1,8 +1,9 @@
 ﻿namespace DotTray.Items;
+
 /// <summary>
 /// Represents a default Win32 menu item that can contain a submenu
 /// </summary>
-public sealed class SubmenuItem : MenuItem
+public sealed class SubmenuItem : MenuItemBase
 {
     /// <summary>
     /// The submenu items of this instance
@@ -17,4 +18,6 @@ public sealed class SubmenuItem : MenuItem
         Items = [];
         Items.Changed += Update;
     }
+
+    internal override void RaiseClick() { }
 }

@@ -17,90 +17,116 @@ public static class NotifyIcon
     public const int MaxToolTipLength = NOTIFYICONDATA.SZTIP_LENGTH - 1;
 
     /// <summary>
-    /// Creates and runs a <see cref="NotifyIcon{THandler}"/> instance with a random <see cref="NotifyIcon{THandler}.Id"/> and waits until it is shown
+    /// Creates a <see cref="NotifyIcon{THandler}"/> and waits until it is shown
     /// </summary>
     /// <remarks>
-    /// Windows remembers user settings like "always show this icon" by <see cref="NotifyIcon{THandler}.Id"/>.
-    /// Use <see cref="Run{THandler}(IconSource, THandler, Guid, CancellationToken)"/> with a fixed id to keep them across restarts of your application
+    /// Windows identifies the icon by the path of your executable and a small number that is unique within your process.
+    /// The first icon of your process gets the number 1, the second one 2 and so on, the lowest free number is reused after an icon is disposed.
+    /// As long as your application creates its icons in the same order, user settings like "always show this icon" are kept across restarts and nothing piles up in the registry.<br/>
+    /// This is the right choice for almost every application. Use <see cref="Create{THandler}(IconSource, THandler, Guid, CancellationToken)"/> only if you need a fixed identity that doesn't depend on the order of creation
     /// </remarks>
     /// <param name="source">The source of the icon to display</param>
     /// <param name="handler">The handler to use for interaction with this <see cref="NotifyIcon{THandler}"/> instance</param>
-    /// <param name="cancellationToken">Stops the icon when cancelled, the same as calling <see cref="NotifyIcon{THandler}.Dispose"/> without waiting</param>
-    /// <returns>The running <see cref="NotifyIcon{THandler}"/></returns>
-    /// <exception cref="OperationCanceledException"></exception>
+    /// <param name="cancellationToken">Cancels waiting for the icon and stops it afterwards, the same as calling <see cref="NotifyIcon{THandler}.Dispose"/> without waiting</param>
+    /// <returns>The shown <see cref="NotifyIcon{THandler}"/></returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled before the icon was shown, the icon is removed again</exception>
     /// <exception cref="InvalidOperationException">Windows refused to add the icon</exception>
     /// <exception cref="System.ComponentModel.Win32Exception"></exception>
-    public static NotifyIcon<THandler> Run<THandler>(IconSource source, THandler handler, CancellationToken cancellationToken = default)
-        where THandler : class, INotifyIconHandler => Run(source, handler, Guid.CreateVersion7(), cancellationToken);
+    public static NotifyIcon<THandler> Create<THandler>(IconSource source, THandler handler, CancellationToken cancellationToken = default)
+        where THandler : class, INotifyIconHandler => CreateCore(source, handler, null, cancellationToken);
 
     /// <summary>
-    /// Creates and runs a <see cref="NotifyIcon{THandler}"/> instance with the given <paramref name="id"/> and waits until it is shown
+    /// Creates a <see cref="NotifyIcon{THandler}"/> identified by <paramref name="id"/> and waits until it is shown
     /// </summary>
     /// <remarks>
-    /// Windows binds a fixed <paramref name="id"/> to the path of the executable that first used it. Using the same id from another path, or from two running instances, fails with an <see cref="InvalidOperationException"/>
+    /// Windows binds a fixed <paramref name="id"/> to the path of the executable that first used it and allows only one icon per id at a time.
+    /// If Windows refuses the id, eg. because a second instance of your application is running or the executable was moved,
+    /// the icon is identified the same way as <see cref="Create{THandler}(IconSource, THandler, CancellationToken)"/> does instead and <see cref="NotifyIcon{THandler}.Id"/> is <see langword="null"/>
     /// </remarks>
     /// <param name="source">The source of the icon to display</param>
     /// <param name="handler">The handler to use for interaction with this <see cref="NotifyIcon{THandler}"/> instance</param>
     /// <param name="id">The fixed identifier of the icon, must not be <see cref="Guid.Empty"/></param>
-    /// <param name="cancellationToken">Stops the icon when cancelled, the same as calling <see cref="NotifyIcon{THandler}.Dispose"/> without waiting</param>
-    /// <returns>The running <see cref="NotifyIcon{THandler}"/></returns>
+    /// <param name="cancellationToken">Cancels waiting for the icon and stops it afterwards, the same as calling <see cref="NotifyIcon{THandler}.Dispose"/> without waiting</param>
+    /// <returns>The shown <see cref="NotifyIcon{THandler}"/></returns>
     /// <exception cref="ArgumentException"></exception>
-    /// <exception cref="OperationCanceledException"></exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled before the icon was shown, the icon is removed again</exception>
     /// <exception cref="InvalidOperationException">Windows refused to add the icon</exception>
     /// <exception cref="System.ComponentModel.Win32Exception"></exception>
-    public static NotifyIcon<THandler> Run<THandler>(IconSource source, THandler handler, Guid id, CancellationToken cancellationToken = default) where THandler : class, INotifyIconHandler
-    {
-        var icon = Start(source, handler, id, cancellationToken);
-        icon.Started.GetAwaiter().GetResult();
-
-        return icon;
-    }
+    public static NotifyIcon<THandler> Create<THandler>(IconSource source, THandler handler, Guid id, CancellationToken cancellationToken = default)
+        where THandler : class, INotifyIconHandler => CreateCore(source, handler, ValidateId(id), cancellationToken);
 
     /// <summary>
-    /// Creates and runs a <see cref="NotifyIcon{THandler}"/> instance with a random <see cref="NotifyIcon{THandler}.Id"/>, completing when it is shown
+    /// Creates a <see cref="NotifyIcon{THandler}"/>, completing when it is shown
     /// </summary>
     /// <remarks>
-    /// Windows remembers user settings like "always show this icon" by <see cref="NotifyIcon{THandler}.Id"/>.
-    /// Use <see cref="RunAsync{THandler}(IconSource, THandler, Guid, CancellationToken)"/> with a fixed id to keep them across restarts of your application
+    /// <inheritdoc cref="Create{THandler}(IconSource, THandler, CancellationToken)" path="/remarks/node()"/>
     /// </remarks>
     /// <param name="source">The source of the icon to display</param>
     /// <param name="handler">The handler to use for interaction with this <see cref="NotifyIcon{THandler}"/> instance</param>
-    /// <param name="cancellationToken">Stops the icon when cancelled, the same as calling <see cref="NotifyIcon{THandler}.Dispose"/> without waiting</param>
-    /// <returns>The running <see cref="NotifyIcon{THandler}"/></returns>
-    /// <exception cref="OperationCanceledException"></exception>
+    /// <param name="cancellationToken">Cancels waiting for the icon and stops it afterwards, the same as calling <see cref="NotifyIcon{THandler}.Dispose"/> without waiting</param>
+    /// <returns>The shown <see cref="NotifyIcon{THandler}"/></returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled before the icon was shown, the icon is removed again</exception>
     /// <exception cref="InvalidOperationException">Windows refused to add the icon</exception>
     /// <exception cref="System.ComponentModel.Win32Exception"></exception>
-    public static Task<NotifyIcon<THandler>> RunAsync<THandler>(IconSource source, THandler handler, CancellationToken cancellationToken = default)
-        where THandler : class, INotifyIconHandler => RunAsync(source, handler, Guid.CreateVersion7(), cancellationToken);
+    public static Task<NotifyIcon<THandler>> CreateAsync<THandler>(IconSource source, THandler handler, CancellationToken cancellationToken = default)
+        where THandler : class, INotifyIconHandler => CreateCoreAsync(source, handler, null, cancellationToken);
 
     /// <summary>
-    /// Creates and runs a <see cref="NotifyIcon{THandler}"/> instance with the given <paramref name="id"/>, completing when it is shown
+    /// Creates a <see cref="NotifyIcon{THandler}"/> identified by <paramref name="id"/>, completing when it is shown
     /// </summary>
     /// <remarks>
-    /// Windows binds a fixed <paramref name="id"/> to the path of the executable that first used it. Using the same id from another path, or from two running instances, fails with an <see cref="InvalidOperationException"/>
+    /// <inheritdoc cref="Create{THandler}(IconSource, THandler, Guid, CancellationToken)" path="/remarks/node()"/>
     /// </remarks>
     /// <param name="source">The source of the icon to display</param>
     /// <param name="handler">The handler to use for interaction with this <see cref="NotifyIcon{THandler}"/> instance</param>
     /// <param name="id">The fixed identifier of the icon, must not be <see cref="Guid.Empty"/></param>
-    /// <param name="cancellationToken">Stops the icon when cancelled, the same as calling <see cref="NotifyIcon{THandler}.Dispose"/> without waiting</param>
-    /// <returns>The running <see cref="NotifyIcon{THandler}"/></returns>
+    /// <param name="cancellationToken">Cancels waiting for the icon and stops it afterwards, the same as calling <see cref="NotifyIcon{THandler}.Dispose"/> without waiting</param>
+    /// <returns>The shown <see cref="NotifyIcon{THandler}"/></returns>
     /// <exception cref="ArgumentException"></exception>
-    /// <exception cref="OperationCanceledException"></exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled before the icon was shown, the icon is removed again</exception>
     /// <exception cref="InvalidOperationException">Windows refused to add the icon</exception>
     /// <exception cref="System.ComponentModel.Win32Exception"></exception>
-    public static async Task<NotifyIcon<THandler>> RunAsync<THandler>(IconSource source, THandler handler, Guid id, CancellationToken cancellationToken = default) where THandler : class, INotifyIconHandler
+    public static Task<NotifyIcon<THandler>> CreateAsync<THandler>(IconSource source, THandler handler, Guid id, CancellationToken cancellationToken = default)
+        where THandler : class, INotifyIconHandler => CreateCoreAsync(source, handler, ValidateId(id), cancellationToken);
+
+    private static NotifyIcon<THandler> CreateCore<THandler>(IconSource source, THandler handler, Guid? id, CancellationToken cancellationToken) where THandler : class, INotifyIconHandler
     {
         var icon = Start(source, handler, id, cancellationToken);
-        await icon.Started.ConfigureAwait(false);
+
+        try
+        {
+            icon.Started.WaitAsync(cancellationToken).GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException)
+        {
+            icon.Stopped.GetAwaiter().GetResult();
+            throw;
+        }
 
         return icon;
     }
 
-    private static NotifyIcon<THandler> Start<THandler>(IconSource source, THandler handler, Guid id, CancellationToken cancellationToken)
-        where THandler : class, INotifyIconHandler
+    private static async Task<NotifyIcon<THandler>> CreateCoreAsync<THandler>(IconSource source, THandler handler, Guid? id, CancellationToken cancellationToken) where THandler : class, INotifyIconHandler
     {
-        if (id == Guid.Empty) throw new ArgumentException("The id must not be empty", nameof(id));
-        
+        var icon = Start(source, handler, id, cancellationToken);
+
+        try
+        {
+            await icon.Started.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            await icon.Stopped.ConfigureAwait(false);
+            throw;
+        }
+
+        return icon;
+    }
+
+    private static Guid ValidateId(Guid id) => id != Guid.Empty ? id : throw new ArgumentException("The id must not be empty", nameof(id));
+
+    private static NotifyIcon<THandler> Start<THandler>(IconSource source, THandler handler, Guid? id, CancellationToken cancellationToken) where THandler : class, INotifyIconHandler
+    {
         cancellationToken.ThrowIfCancellationRequested();
 
         var hIcon = source.CreateHandle();

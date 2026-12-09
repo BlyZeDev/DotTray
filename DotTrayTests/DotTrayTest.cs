@@ -13,6 +13,8 @@ using System.Threading.Tasks;
 
 public static class DotTrayTest // These tests are mostly AI generated based on the library so I can focus on implementing
 {
+    private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(2);
+
     public static async Task TestAsync()
     {
         using (var icons = new TestIcons())
@@ -46,16 +48,30 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
             Assert(balloon.Title.Length == BalloonNotification.MaxTitleLength, $"title length {balloon.Title.Length}");
             Assert(balloon.Message.Length == BalloonNotification.MaxMessageLength, $"message length {balloon.Message.Length}");
         });
+        checker.Check("Balloon options default to false", () =>
+        {
+            var balloon = new BalloonNotification { Title = "Title", Message = "Message" };
+
+            Assert(!balloon.NoSound && !balloon.RespectQuietTime && !balloon.Realtime, "an option is not false by default");
+        });
+
+        checker.Check("EscapeMnemonics doubles every &", () =>
+        {
+            Assert(MenuItemBase.EscapeMnemonics("Tom & Jerry && Co") == "Tom && Jerry &&&& Co", "unexpected result");
+            Assert(MenuItemBase.EscapeMnemonics("") == "", "empty text changed");
+        });
 
         using (var handler = new DefaultPopupMenuHandler())
         {
-            checker.Throws<ArgumentException>("Run rejects an empty id", () => NotifyIcon.Run(icons.FileSource, handler, Guid.Empty));
-            checker.Throws<OperationCanceledException>("Run rejects an already cancelled token", () => NotifyIcon.Run(icons.FileSource, handler, new CancellationToken(true)));
+            checker.Throws<ArgumentException>("Create rejects an empty id", () => NotifyIcon.Create(icons.FileSource, handler, Guid.Empty));
+            checker.Throws<OperationCanceledException>("Create rejects an already cancelled token", () => NotifyIcon.Create(icons.FileSource, handler, new CancellationToken(true)));
+            await checker.ThrowsAsync<OperationCanceledException>("CreateAsync rejects an already cancelled token", () => NotifyIcon.CreateAsync(icons.FileSource, handler, new CancellationToken(true)));
 
-            checker.Check("Run, SetIcon with every source, tooltip, visibility, double Dispose", () =>
+            checker.Check("Create, SetIcon with every source, tooltip, visibility, double Dispose", () =>
             {
-                var icon = NotifyIcon.Run(icons.FileSource, handler);
-                Assert(icon.NativeWindowHandle != nint.Zero, "no window handle after Run");
+                var icon = NotifyIcon.Create(icons.FileSource, handler);
+                Assert(icon.NativeWindowHandle != nint.Zero, "no window handle after Create");
+                Assert(icon.Id is null, "an icon without a fixed id has an Id");
 
                 foreach (var (_, source) in icons.All) icon.SetIcon(source);
 
@@ -67,7 +83,7 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
                 icon.Show();
                 Assert(icon.IsVisible, "not visible after Show");
 
-                icon.ShowBalloon(new BalloonNotification { Title = "DotTray test", Message = "Automatic checks are running", NoSound = true });
+                icon.ShowBalloon(new BalloonNotification { Title = "DotTray test", Message = "Automatic checks are running", NoSound = true, Realtime = true, RespectQuietTime = true });
 
                 icon.Dispose();
                 icon.Dispose();
@@ -81,22 +97,43 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
             {
                 using (var cts = new CancellationTokenSource())
                 {
-                    var icon = NotifyIcon.Run(icons.FileSource, handler, cts.Token);
+                    var icon = NotifyIcon.Create(icons.FileSource, handler, cts.Token);
                     cts.Cancel();
 
-                    Assert(SpinWait.SpinUntil(() => icon.NativeWindowHandle == nint.Zero, TimeSpan.FromSeconds(2)), "icon still running 2s after cancel");
+                    Assert(WaitStopped(icon), "icon still running 2s after cancel");
                     ExpectThrows<ObjectDisposedException>(icon.Show);
 
                     icon.Dispose();
                 }
             });
 
-            await checker.CheckAsync("RunAsync starts and Dispose stops", async () =>
+            await checker.CheckAsync("Cancelling while CreateAsync waits either throws or stops the icon", async () =>
             {
-                var icon = await NotifyIcon.RunAsync(icons.StreamSource, handler);
-                Assert(icon.NativeWindowHandle != nint.Zero, "no window handle after RunAsync");
+                using (var cts = new CancellationTokenSource())
+                {
+                    var creating = NotifyIcon.CreateAsync(icons.FileSource, handler, cts.Token);
+                    cts.Cancel();
+
+                    try
+                    {
+                        var icon = await creating;
+                        Assert(await Task.Run(() => WaitStopped(icon)), "icon created before the cancel still running 2s later");
+                        Console.WriteLine("         the icon was shown before the cancel arrived and stopped afterwards");
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        Console.WriteLine("         waiting was cancelled");
+                    }
+                }
+            });
+
+            await checker.CheckAsync("CreateAsync starts and Dispose stops", async () =>
+            {
+                var icon = await NotifyIcon.CreateAsync(icons.StreamSource, handler);
+                Assert(icon.NativeWindowHandle != nint.Zero, "no window handle after CreateAsync");
 
                 icon.Dispose();
+                Assert(icon.NativeWindowHandle == nint.Zero, "window handle still set after Dispose");
             });
 
             checker.Check("30 start/stop cycles", () =>
@@ -105,28 +142,40 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
 
                 for (var i = 0; i < 30; i++)
                 {
-                    using (NotifyIcon.Run(icons.BytesSource, handler)) { }
+                    using (NotifyIcon.Create(icons.BytesSource, handler)) { }
                 }
 
                 Console.WriteLine($"         {watch.ElapsedMilliseconds} ms total");
                 Assert(watch.Elapsed < TimeSpan.FromSeconds(15), "took longer than 15s");
             });
 
-            checker.Info("Two running icons with the same fixed id", () =>
+            checker.Check("A fixed id is used, a second icon with the same id falls back", () =>
             {
                 var id = Guid.NewGuid();
 
-                using (NotifyIcon.Run(icons.FileSource, handler, id))
+                using (var first = NotifyIcon.Create(icons.FileSource, handler, id))
                 {
-                    try
+                    Assert(first.Id == id, $"first icon has Id {first.Id?.ToString() ?? "null"}");
+
+                    using (var second = NotifyIcon.Create(icons.FileSource, handler, id))
                     {
-                        using (NotifyIcon.Run(icons.FileSource, handler, id)) { }
-                        return "second icon was accepted";
+                        Assert(second.Id is null, "second icon kept the id that is already in use");
+                        Assert(second.NativeWindowHandle != nint.Zero, "second icon is not running");
                     }
-                    catch (InvalidOperationException)
-                    {
-                        return "second icon was rejected with InvalidOperationException";
-                    }
+                }
+            });
+
+            checker.Check("Several icons without an id run at the same time", () =>
+            {
+                var running = Enumerable.Range(0, 3).Select(_ => NotifyIcon.Create(icons.FileSource, handler)).ToArray();
+
+                try
+                {
+                    Assert(running.All(icon => icon.NativeWindowHandle != nint.Zero), "not every icon is running");
+                }
+                finally
+                {
+                    foreach (var icon in running) icon.Dispose();
                 }
             });
         }
@@ -134,7 +183,7 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
         await checker.CheckAsync("Items can be changed from 8 threads at once", async () =>
         {
             using (var handler = new DefaultPopupMenuHandler())
-            using (await NotifyIcon.RunAsync(icons.FileSource, handler))
+            using (await NotifyIcon.CreateAsync(icons.FileSource, handler))
             {
                 var submenu = new SubmenuItem { Text = "Stress" };
                 handler.Items.Add(submenu);
@@ -164,19 +213,21 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
     private static async Task RunInteractiveAsync(Checker checker, TestIcons icons)
     {
         Console.WriteLine("Right click the tray icon for the menu, left click shows a balloon.");
-        Console.WriteLine("Exit through one of the two exit items (or Ctrl+C) to finish the test.");
+        Console.WriteLine("Keyboard: Win+B, arrow keys to the icon, Enter or Space = left click, Shift+F10 = menu, Esc in the menu returns the focus to the tray.");
+        Console.WriteLine("Switch Windows between light and dark mode while this runs, the menu has to follow.");
+        Console.WriteLine("Exit through one of the exit items (or Ctrl+C) to finish the test.");
 
-        var exited = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var exitReason = "unknown";
 
         using (var cts = new CancellationTokenSource())
         using (var handler = new LeftClickBalloonHandler())
-        using (var icon = await NotifyIcon.RunAsync(icons.FileSource, handler, cts.Token))
+        using (var icon = await NotifyIcon.CreateAsync(icons.FileSource, handler, cts.Token))
         {
             ConsoleCancelEventHandler onCtrlC = (_, e) =>
             {
                 e.Cancel = true;
+                exitReason = "Ctrl+C";
                 cts.Cancel();
-                exited.TrySetResult("Ctrl+C");
             };
             Console.CancelKeyPress += onCtrlC;
 
@@ -187,8 +238,8 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
             icon.SetToolTip($"DotTray test ({icons.All[0].Name})");
 
             var status = new MenuItem { Text = "Uptime: 00:00:00", IsDisabled = true };
-            var liveUpdates = new CheckItem { Text = "Live updates (menu refreshes every second)" };
-            var logInteractions = new CheckItem { Text = "Log icon interactions to console", IsChecked = true };
+            var liveUpdates = new CheckItem { Text = "&Live updates (menu refreshes every second)" };
+            var logInteractions = new CheckItem { Text = "Log icon &interactions to console", IsChecked = true };
 
             icon.Interacted += e =>
             {
@@ -200,7 +251,7 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
 
             var cycleIcon = new MenuItem
             {
-                Text = $"Cycle icon (now: {icons.All[0].Name})",
+                Text = $"&Cycle icon (now: {icons.All[0].Name})",
                 Clicked = item =>
                 {
                     iconIndex = (iconIndex + 1) % icons.All.Count;
@@ -208,13 +259,13 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
 
                     icon.SetIcon(source);
                     icon.SetToolTip($"DotTray test ({name})");
-                    item.Text = $"Cycle icon (now: {name})";
+                    item.Text = $"&Cycle icon (now: {name})";
                 }
             };
 
             var hide = new MenuItem
             {
-                Text = "Hide for 3 seconds (Show from a background thread)",
+                Text = "&Hide for 3 seconds (Show from a background thread)",
                 Clicked = item =>
                 {
                     icon.Hide();
@@ -226,7 +277,7 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
                 }
             };
 
-            var balloons = new SubmenuItem { Text = "Balloons" };
+            var balloons = new SubmenuItem { Text = "&Balloons" };
             foreach (var kind in Enum.GetValues<BalloonNotificationIcon>())
             {
                 balloons.Items.Add(new MenuItem
@@ -243,14 +294,32 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
             });
             balloons.Items.Add(new MenuItem
             {
+                Text = "Realtime (dropped if it can't show now)",
+                Clicked = _ => icon.ShowBalloon(new BalloonNotification { Title = "Realtime balloon", Message = "Shown immediately or not at all", Realtime = true })
+            });
+            balloons.Items.Add(new MenuItem
+            {
+                Text = "Respect quiet time",
+                Clicked = _ => icon.ShowBalloon(new BalloonNotification { Title = "Quiet time balloon", Message = "Not shown in the first hour after a first logon", RespectQuietTime = true })
+            });
+            balloons.Items.Add(new MenuItem
+            {
                 Text = "Very long text (truncated)",
                 Clicked = _ => icon.ShowBalloon(new BalloonNotification { Title = string.Concat(Enumerable.Repeat("Long title ", 20)), Message = string.Concat(Enumerable.Repeat("Very long message. ", 40)) })
             });
 
-            var dynamicItems = new SubmenuItem { Text = "Dynamic items (empty submenu is clickable)" };
+            var mnemonics = new SubmenuItem { Text = "&Mnemonics" };
+            mnemonics.Items.AddRange(
+            [
+                new MenuItem { Text = "&Underlined U (press U)", Clicked = _ => Console.WriteLine("  Mnemonic item clicked") },
+                new MenuItem { Text = "Plain ampersand: Save && Exit" },
+                new MenuItem { Text = MenuItemBase.EscapeMnemonics("Escaped: Tom & Jerry & Co") }
+            ]);
+
+            var dynamicItems = new SubmenuItem { Text = "&Dynamic items (shown disabled while empty)" };
             var addItem = new MenuItem
             {
-                Text = "Add item",
+                Text = "&Add item",
                 Clicked = _ => dynamicItems.Items.Add(new MenuItem
                 {
                     Text = $"Added item {++addedCount}",
@@ -259,27 +328,29 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
             };
             var addFromThreads = new MenuItem
             {
-                Text = "Add 5 items from background threads",
+                Text = "Add 5 items from background &threads",
                 Clicked = _ => Parallel.For(0, 5, i => dynamicItems.Items.Add(new MenuItem { Text = $"Thread item {i} ({Environment.CurrentManagedThreadId})" }))
             };
             var removeItem = new MenuItem
             {
-                Text = "Remove last item",
+                Text = "&Remove last item",
                 Clicked = _ =>
                 {
                     if (dynamicItems.Items.Count > 0) dynamicItems.Items.RemoveAt(dynamicItems.Items.Count - 1);
                 }
             };
-            var clearItems = new MenuItem { Text = "Clear items", Clicked = _ => dynamicItems.Items.Clear() };
-            dynamicItems.Clicked = _ => Console.WriteLine("  Empty submenu was clicked like a normal item");
+            var clearItems = new MenuItem { Text = "Cl&ear items", Clicked = _ => dynamicItems.Items.Clear() };
 
             var exitDispose = new MenuItem
             {
                 Text = "Exit via Dispose() inside the click handler",
                 Clicked = _ =>
                 {
+                    exitReason = "Dispose inside click handler";
                     icon.Dispose();
-                    exited.TrySetResult("Dispose inside click handler");
+
+                    // Dispose doesn't cancel the token, which is what keeps this test running
+                    cts.Cancel();
                 }
             };
             var exitToken = new MenuItem
@@ -287,8 +358,17 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
                 Text = "Exit via cancellation token",
                 Clicked = _ =>
                 {
+                    exitReason = "Cancellation token";
                     cts.Cancel();
-                    exited.TrySetResult("Cancellation token");
+                }
+            };
+            var throwInHandler = new MenuItem
+            {
+                Text = "Throw in click handler (crashes the test, icon must disappear first)",
+                Clicked = _ =>
+                {
+                    checker.PrintSummary();
+                    throw new InvalidOperationException("Thrown on purpose by the DotTray test");
                 }
             };
 
@@ -301,6 +381,7 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
                 cycleIcon,
                 hide,
                 balloons,
+                mnemonics,
                 dynamicItems,
                 addItem,
                 addFromThreads,
@@ -309,7 +390,8 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
                 new MenuItem { Text = "Disabled item", IsDisabled = true },
                 SeparatorItem.Instance,
                 exitDispose,
-                exitToken
+                exitToken,
+                throwInHandler
             ]);
 
             using (var timer = new Timer(_ =>
@@ -318,19 +400,23 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
                 if (liveUpdates.IsChecked) status.Text = $"Uptime: {uptime:hh\\:mm\\:ss}";
             }, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)))
             {
-                var reason = await exited.Task;
-                Console.WriteLine($"Exited via: {reason}");
+                // A tray-only application keeps running like this, the icon thread doesn't keep the process alive
+                await Task.Run(cts.Token.WaitHandle.WaitOne);
+                Console.WriteLine($"Exited via: {exitReason}");
             }
 
             Console.CancelKeyPress -= onCtrlC;
 
             checker.Check("Icon is gone after the interactive exit", () =>
             {
-                Assert(SpinWait.SpinUntil(() => icon.NativeWindowHandle == nint.Zero, TimeSpan.FromSeconds(2)), "icon still running 2s after exit");
+                Assert(WaitStopped(icon), "icon still running 2s after exit");
                 ExpectThrows<ObjectDisposedException>(() => icon.SetToolTip("after exit"));
             });
         }
     }
+
+    private static bool WaitStopped<THandler>(NotifyIcon<THandler> icon) where THandler : class, INotifyIconHandler
+        => SpinWait.SpinUntil(() => icon.NativeWindowHandle == nint.Zero, StopTimeout);
 
     private static void Assert(bool condition, string message)
     {
@@ -342,6 +428,20 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
         try
         {
             action();
+        }
+        catch (TException)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException($"expected {typeof(TException).Name}");
+    }
+
+    private static async Task ExpectThrowsAsync<TException>(Func<Task> action) where TException : Exception
+    {
+        try
+        {
+            await action();
         }
         catch (TException)
         {
@@ -397,17 +497,8 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
         public void Throws<TException>(string name, Action test) where TException : Exception
             => Check(name, () => ExpectThrows<TException>(test));
 
-        public void Info(string name, Func<string> test)
-        {
-            try
-            {
-                WriteLine(ConsoleColor.Cyan, "INFO", $"{name}: {test()}");
-            }
-            catch (Exception ex)
-            {
-                WriteLine(ConsoleColor.Cyan, "INFO", $"{name}: {ex.GetType().Name}: {ex.Message}");
-            }
-        }
+        public Task ThrowsAsync<TException>(string name, Func<Task> test) where TException : Exception
+            => CheckAsync(name, () => ExpectThrowsAsync<TException>(test));
 
         public void PrintSummary()
         {

@@ -100,4 +100,7 @@ internal static partial class PInvoke
     [LibraryImport(User32, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool SetForegroundWindow(nint hWnd);
+
+    [LibraryImport(User32, SetLastError = true)]
+    public static partial nint GetForegroundWindow();
 }

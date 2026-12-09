@@ -25,15 +25,10 @@ public sealed record BalloonNotification
     /// <remarks>
     /// This is truncated to <see cref="MaxTitleLength"/> characters
     /// </remarks>
-    /// <exception cref="ArgumentNullException"></exception>
     public required string Title
     {
         get;
-        init
-        {
-            ArgumentNullException.ThrowIfNull(value);
-            field = NativeString.Truncate(value, MaxTitleLength);
-        }
+        init => field = NativeString.Truncate(value, MaxTitleLength);
     }
 
     /// <summary>
@@ -73,4 +68,20 @@ public sealed record BalloonNotification
     /// The default is <see langword="false"/>
     /// </remarks>
     public bool NoSound { get; init; } = false;
+
+    /// <summary>
+    /// <see langword="true"/> if the notification should not be shown while the user is in quiet time, otherwise <see langword="false"/>
+    /// </summary>
+    /// <remarks>
+    /// The default is <see langword="false"/>
+    /// </remarks>
+    public bool RespectQuietTime { get; init; } = false;
+
+    /// <summary>
+    /// <see langword="true"/> if the notification should be discarded when it can't be shown immediately, otherwise <see langword="false"/>
+    /// </summary>
+    /// <remarks>
+    /// The default is <see langword="false"/>
+    /// </remarks>
+    public bool Realtime { get; init; } = false;
 }

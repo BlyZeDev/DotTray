@@ -5,7 +5,6 @@ using DotTray.Direct;
 using DotTray.Direct.Animation;
 using DotTray.Direct.Coloring;
 using DotTray.Direct.Context;
-using DotTray.Direct.Imaging;
 using DotTray.Direct.Interaction;
 using DotTray.Direct.Items;
 using DotTray.Direct.Primitives;
@@ -47,7 +46,7 @@ public static class DotTrayDirectTest // These tests are mostly AI generated bas
                     var handler = new DirectPopupMenuHandler();
                     disposables.Add(handler);
 
-                    var icon = await NotifyIcon.RunAsync(IconSource.FromFile(tempIcon.FilePath), handler, cts.Token);
+                    var icon = await NotifyIcon.CreateAsync(IconSource.FromFile(tempIcon.FilePath), handler, cts.Token);
                     disposables.Add(icon);
 
                     icon.SetToolTip(test.Name);
@@ -119,9 +118,6 @@ file static class Checks
         CheckBrushes();
         CheckEasing();
         CheckTypography();
-        CheckCanvas();
-        CheckCanvasFiles();
-        CheckImages();
         CheckCollection();
         CheckRadioGroup();
         CheckMenuProperties();
@@ -238,166 +234,6 @@ file static class Checks
         var userFont = Fonts.TryLoadUserFont();
         if (userFont is null) Console.WriteLine("Skipped the UserFont check, no known font file found");
         else Check("UserFont from a file", userFont.Paths.Count == 1 && userFont.Family.Length > 0);
-    }
-
-    private static void CheckCanvas()
-    {
-        var canvas = DirectCanvas.CreateBlank(4, 3, Rgba.Red);
-        Check("Canvas dimensions", canvas.Dimensions == new Dim(4, 3));
-        Check("Canvas fill color", canvas.GetPixel(new Pos(3, 2)) == Rgba.Red);
-
-        canvas.SetPixel(new Pos(1, 1), Rgba.Blue);
-        Check("SetPixel and GetPixel", canvas.GetPixel(new Pos(1, 1)) == Rgba.Blue);
-
-        canvas[new Pos(2, 1)] = Rgba.Green;
-        Check("Indexer", canvas[new Pos(2, 1)] == Rgba.Green);
-
-        var clone = canvas.Clone();
-        clone.SetPixel(new Pos(1, 1), Rgba.White);
-        Check("Clone is independent", canvas.GetPixel(new Pos(1, 1)) == Rgba.Blue && clone.GetPixel(new Pos(1, 1)) == Rgba.White);
-
-        var marked = DirectCanvas.CreateBlank(4, 3, Rgba.Red).SetPixel(new Pos(0, 0), Rgba.Blue);
-        Check("Rotate90 swaps the dimensions", marked.Clone().Rotate90().Dimensions == new Dim(3, 4));
-        Check("Rotate90 moves the top left to the top right", marked.Clone().Rotate90().GetPixel(new Pos(2, 0)) == Rgba.Blue);
-        Check("Rotate180", marked.Clone().Rotate180().GetPixel(new Pos(3, 2)) == Rgba.Blue);
-        Check("Rotate270 moves the top left to the bottom left", marked.Clone().Rotate270().GetPixel(new Pos(0, 3)) == Rgba.Blue);
-        Check("FlipHorizontal", marked.Clone().FlipHorizontal().GetPixel(new Pos(3, 0)) == Rgba.Blue);
-        Check("FlipVertical", marked.Clone().FlipVertical().GetPixel(new Pos(0, 2)) == Rgba.Blue);
-
-        Check("Crop", marked.Clone().Crop(new Rect(1, 1, 2, 2)).Dimensions == new Dim(2, 2));
-        Check("Pad on every side", marked.Clone().Pad(2).Dimensions == new Dim(8, 7) && marked.Clone().Pad(2).GetPixel(new Pos(0, 0)).A == 0);
-        Check("Pad with a fill color", marked.Clone().Pad(1, 2, 3, 4, Rgba.Black).Dimensions == new Dim(8, 9) && marked.Clone().Pad(1, 2, 3, 4, Rgba.Black).GetPixel(new Pos(0, 0)) == Rgba.Black);
-
-        var filled = DirectCanvas.CreateBlank(4, 4, Rgba.Black).Fill(Rgba.White, new Rect(1, 1, 2, 2));
-        Check("Fill a region", filled.GetPixel(new Pos(1, 1)) == Rgba.White && filled.GetPixel(new Pos(0, 0)) == Rgba.Black && filled.GetPixel(new Pos(3, 3)) == Rgba.Black);
-        Check("Clear", DirectCanvas.CreateBlank(2, 2, Rgba.Red).Clear().GetPixel(new Pos(1, 1)).A == 0);
-        Check("Average color", IsColor(DirectCanvas.CreateBlank(4, 4, Rgba.Blue).GetAverageColor(), Rgba.Blue));
-
-        Check("Invert", IsColor(Pixel(Rgba.Red, c => c.Invert()), new Rgba(0, 255, 255)));
-        Check("Grayscale", IsGray(Pixel(new Rgba(200, 100, 50), c => c.Grayscale())));
-        Check("Saturation 0 is gray", IsGray(Pixel(Rgba.Red, c => c.Saturation(0f))));
-        Check("Brightness", Near(Pixel(new Rgba(100, 100, 100), c => c.Brightness(2f)).R, 200, 4));
-        Check("Opacity", Near(Pixel(Rgba.White, c => c.Opacity(0.5f)).A, 128, 3));
-        Check("Tint with a solid color", IsColor(Pixel(Rgba.White, c => c.Tint(Rgba.Red)), Rgba.Red, 3));
-        Check("Recolor keeps the transparency", Near(Pixel(new Rgba(255, 0, 0, 128), c => c.Recolor(Rgba.Green)).A, 128, 3) && Pixel(new Rgba(255, 0, 0, 128), c => c.Recolor(Rgba.Green)).G > 250);
-        Check("ReplaceColor", Pixel(Rgba.Red, c => c.ReplaceColor(Rgba.Red, Rgba.Blue)) == Rgba.Blue);
-        Check("Map", IsColor(Pixel(Rgba.White, c => c.Map(color => color with { R = 0 })), new Rgba(0, 255, 255)));
-        Check("Contrast, Blur and Sharpen keep the dimensions", DirectCanvas.CreateBlank(9, 9, Rgba.Red).Contrast(1.5f).Blur(2).Sharpen(1, 1f).Dimensions == new Dim(9, 9));
-
-        var half = DirectCanvas.CreateBlank(2, 1, Rgba.Red).Invert(new Rect(0, 0, 1, 1));
-        Check("Operation on a region", IsColor(half.GetPixel(new Pos(0, 0)), new Rgba(0, 255, 255)) && half.GetPixel(new Pos(1, 0)) == Rgba.Red);
-
-        var rounded = DirectCanvas.CreateBlank(16, 16, Rgba.Red).RoundCorners(8f);
-        Check("RoundCorners", rounded.GetPixel(new Pos(0, 0)).A == 0 && rounded.GetPixel(new Pos(8, 8)).A == 255);
-        var oneCorner = DirectCanvas.CreateBlank(16, 16, Rgba.Red).RoundCorners(8f, 0f, 0f, 0f);
-        Check("RoundCorners per corner", oneCorner.GetPixel(new Pos(0, 0)).A == 0 && oneCorner.GetPixel(new Pos(15, 0)).A == 255);
-
-        var target = DirectCanvas.CreateBlank(4, 4, Rgba.Black);
-        target.Draw(DirectCanvas.CreateBlank(2, 2, Rgba.White), new Pos(1, 1));
-        Check("Draw a canvas", target.GetPixel(new Pos(1, 1)) == Rgba.White && target.GetPixel(new Pos(0, 0)) == Rgba.Black && target.GetPixel(new Pos(3, 3)) == Rgba.Black);
-        target.Draw(DirectCanvas.CreateBlank(2, 2, Rgba.Red).ToImage(), new Pos(0, 0), 1f, new Rect(0, 0, 1, 1));
-        Check("Draw an image part", target.GetPixel(new Pos(0, 0)) == Rgba.Red && target.GetPixel(new Pos(1, 0)) == Rgba.Black);
-
-        Throws<ArgumentOutOfRangeException>("CreateBlank without size", () => DirectCanvas.CreateBlank(0, 4));
-        Throws<ArgumentOutOfRangeException>("Negative blur", () => DirectCanvas.CreateBlank(2, 2).Blur(-1));
-        Throws<ArgumentOutOfRangeException>("Negative padding", () => DirectCanvas.CreateBlank(2, 2).Pad(-1));
-        Throws<ArgumentException>("Crop outside of the canvas", () => DirectCanvas.CreateBlank(2, 2).Crop(new Rect(50, 50, 2, 2)));
-    }
-
-    private static void CheckCanvasFiles()
-    {
-        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "dottray_direct_test_" + Guid.NewGuid().ToString("N")));
-
-        try
-        {
-            var canvas = DirectCanvas.CreateBlank(4, 3, Rgba.Red).SetPixel(new Pos(0, 0), Rgba.Blue);
-            var png = Path.Combine(directory.FullName, "test.png");
-            var missing = Path.Combine(directory.FullName, "missing.png");
-
-            canvas.SaveToFile(png);
-            WaitUntilReleased(png);
-            var loaded = DirectCanvas.FromFile(png);
-            Check("PNG round trip dimensions", loaded.Dimensions == canvas.Dimensions);
-            Check("PNG round trip pixels", loaded.GetPixel(new Pos(0, 0)) == Rgba.Blue && loaded.GetPixel(new Pos(3, 2)) == Rgba.Red);
-
-            foreach (var extension in new[] { ".jpg", ".jpeg", ".bmp" })
-            {
-                var path = Path.Combine(directory.FullName, "test" + extension);
-                canvas.SaveToFile(path, Rgba.White);
-                WaitUntilReleased(path);
-                Check($"{extension} can be written and read", File.Exists(path) && DirectCanvas.TryFromFile(path, out _));
-            }
-
-            Check("DirectImage.TryFromFile", DirectImage.TryFromFile(png, out var image) && image.Dimensions == canvas.Dimensions);
-            Check("TryFromFile of a missing file", !DirectCanvas.TryFromFile(missing, out _) && !DirectImage.TryFromFile(missing, out _));
-            ThrowsAny("DirectCanvas.FromFile of a missing file", () => DirectCanvas.FromFile(missing));
-            ThrowsAny("DirectImage.FromFile of a missing file", () => DirectImage.FromFile(missing));
-        }
-        finally
-        {
-            DeleteDirectory(directory);
-        }
-    }
-
-    private static void WaitUntilReleased(string path)
-    {
-        for (var attempt = 0; attempt < 40; attempt++)
-        {
-            try
-            {
-                using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None)) { }
-
-                if (attempt > 0) Console.WriteLine($"NOTE: '{Path.GetFileName(path)}' stayed locked after SaveToFile for {attempt} attempt(s)");
-                return;
-            }
-            catch (IOException)
-            {
-                if (attempt == 10) GC.Collect();
-
-                GC.WaitForPendingFinalizers();
-                Thread.Sleep(50);
-            }
-        }
-
-        Check($"'{Path.GetFileName(path)}' is released after SaveToFile", false);
-    }
-
-    private static void DeleteDirectory(DirectoryInfo directory)
-    {
-        for (var attempt = 0; attempt < 5; attempt++)
-        {
-            try
-            {
-                directory.Delete(true);
-                return;
-            }
-            catch (IOException)
-            {
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-                Thread.Sleep(100);
-            }
-        }
-
-        Console.WriteLine("Could not delete " + directory.FullName);
-    }
-
-    private static void CheckImages()
-    {
-        var image = DirectCanvas.CreateBlank(3, 2, Rgba.Red).ToImage();
-        Check("ToImage dimensions", image.Dimensions == new Dim(3, 2));
-
-        var edited = image.QuickEdit(c => c.Invert());
-        Check("QuickEdit returns a new image", IsColor(edited.ToCanvas().GetPixel(Pos.Empty), new Rgba(0, 255, 255)));
-        Check("QuickEdit keeps the original", image.ToCanvas().GetPixel(Pos.Empty) == Rgba.Red);
-
-        var canvas = image.ToCanvas().SetPixel(Pos.Empty, Rgba.Blue);
-        Check("ToCanvas is a copy", image.ToCanvas().GetPixel(Pos.Empty) == Rgba.Red && canvas.GetPixel(Pos.Empty) == Rgba.Blue);
-        Check("FromImage", DirectCanvas.FromImage(image).Dimensions == image.Dimensions);
-
-        Check("ImageOptions defaults", ImageOptions.Default.Opacity == 1f && ImageOptions.Default.Tint is null && ImageOptions.Default.SourceBounds is null);
-        Check("ImageOptions opacity is clamped", (ImageOptions.Default with { Opacity = 5f }).Opacity == 1f && (ImageOptions.Default with { Opacity = -1f }).Opacity == 0f);
-        Throws<ArgumentOutOfRangeException>("ImageOptions with an invalid interpolation mode", () => _ = ImageOptions.Default with { InterpolationMode = (InterpolationMode)99 });
     }
 
     private static void CheckCollection()
@@ -570,8 +406,6 @@ file static class Checks
         Button = button
     };
 
-    private static Rgba Pixel(Rgba color, Func<DirectCanvas, DirectCanvas> edit) => edit(DirectCanvas.CreateBlank(1, 1, color)).GetPixel(Pos.Empty);
-
     private static bool IsColor(Rgba actual, Rgba expected, int tolerance = 2) => Near(actual.R, expected.R, tolerance) && Near(actual.G, expected.G, tolerance) && Near(actual.B, expected.B, tolerance) && Near(actual.A, expected.A, tolerance);
 
     private static bool IsGray(Rgba color) => Near(color.R, color.G, 3) && Near(color.G, color.B, 3);
@@ -672,42 +506,6 @@ file static class Menus
     });
 }
 
-file static class Samples
-{
-    public static DirectCanvas Gradient(int size = 64)
-    {
-        var canvas = DirectCanvas.CreateBlank(size, size);
-        var step = 255f / (size - 1);
-
-        for (var y = 0; y < size; y++)
-        {
-            for (var x = 0; x < size; x++)
-            {
-                canvas.SetPixel(new Pos(x, y), new Rgba((byte)(x * step), (byte)(y * step), (byte)(255 - x * step)));
-            }
-        }
-
-        return canvas;
-    }
-
-    public static DirectCanvas Checker(int size, Rgba first, Rgba second)
-    {
-        var canvas = DirectCanvas.CreateBlank(size, size, first);
-
-        for (var y = 0; y < size; y++)
-        {
-            for (var x = 0; x < size; x++)
-            {
-                if ((x + y) % 2 == 1) canvas.SetPixel(new Pos(x, y), second);
-            }
-        }
-
-        return canvas;
-    }
-
-    public static DirectImage Icon(Rgba color) => DirectCanvas.CreateBlank(64, 64, color).RoundCorners(32f).ToImage();
-}
-
 file static class Fonts
 {
     public static Font Pick(params string[] families)
@@ -743,7 +541,6 @@ file static class ItemsScenario
         items.Add<SeparatorItem>();
         AddCheckAndRadioItems(items);
         items.Add<SeparatorItem>();
-        AddIconItems(items);
         items.Add<SeparatorItem>();
         AddSeparators(items);
         items.Add<SeparatorItem>();
@@ -874,48 +671,6 @@ file static class ItemsScenario
             detached.Clear();
         });
         items.AddAction("Log the group", () => Console.WriteLine($"Group: {group.Items.Count} items, selected: {group.SelectedItem?.Text ?? "none"}"));
-    }
-
-    private static void AddIconItems(MenuItemCollection items)
-    {
-        items.AddHeader("IconItem");
-
-        items.Add<IconItem>(x =>
-        {
-            x.Text = "Default icon size";
-            x.Icon = Samples.Icon(Rgba.Red);
-        });
-        items.Add<IconItem>(x =>
-        {
-            x.Text = "IconSize 32";
-            x.Icon = Samples.Icon(Rgba.Green);
-            x.IconSize = 32;
-        });
-        items.Add<IconItem>(x =>
-        {
-            x.Text = "Half opacity, nearest neighbour";
-            x.Icon = Samples.Icon(Rgba.Blue);
-            x.IconOptions = ImageOptions.Default with { Opacity = 0.5f, InterpolationMode = InterpolationMode.NearestNeighbor };
-        });
-        items.Add<IconItem>(x =>
-        {
-            x.Text = "Tinted with a gradient";
-            x.Icon = Samples.Icon(Rgba.White);
-            x.IconOptions = ImageOptions.Default with { Tint = LinearGradientBrush.Vertical(Rgba.Red, Rgba.Blue) };
-        });
-        items.Add<IconItem>(x =>
-        {
-            x.Text = "Only the top left quarter";
-            x.Icon = Samples.Gradient().ToImage();
-            x.IconOptions = ImageOptions.Default with { SourceBounds = new Rect(0, 0, 32, 32) };
-        });
-        items.Add<IconItem>(x =>
-        {
-            x.Text = "Disabled with icon";
-            x.Icon = Samples.Icon(Rgba.Red);
-            x.IsDisabled = true;
-        });
-        items.Add<IconItem>(x => x.Text = "No icon, the space is reserved");
     }
 
     private static void AddSeparators(MenuItemCollection items)
@@ -1382,18 +1137,6 @@ file static class ImagingScenario
     public static void Configure(DirectPopupMenuHandler handler)
     {
         var items = handler.Menu.Items;
-        var sample = Samples.Gradient();
-
-        items.Add<MenuItem>(x =>
-        {
-            x.Text = "DirectCanvas operations";
-            AddOperations(x.Submenu.Items, sample);
-        });
-        items.Add<MenuItem>(x =>
-        {
-            x.Text = "Files";
-            AddFileItems(x.Submenu.Items, sample);
-        });
 
         items.Add<SeparatorItem>();
         items.Add<DrawingGalleryItem>();
@@ -1401,96 +1144,6 @@ file static class ImagingScenario
         items.Add<TextItem>();
         items.Add<RectTextItem>();
         items.Add<MetricsItem>();
-    }
-
-    private static void AddOperations(MenuItemCollection items, DirectCanvas sample)
-    {
-        void Operation(string name, Func<DirectCanvas, DirectCanvas> edit) => items.Add<IconItem>(x =>
-        {
-            x.Text = name;
-            x.IconSize = 40;
-            x.Icon = edit(sample.Clone()).ToImage();
-        });
-
-        items.Add<MenuItem>(x =>
-        {
-            x.Text = $"GetAverageColor: {sample.GetAverageColor()}";
-            x.IsDisabled = true;
-        });
-
-        Operation("Original", c => c);
-        Operation("Fill a region", c => c.Fill(Rgba.Red, new Rect(8, 8, 24, 24)));
-        Operation("Clear a region", c => c.Clear(new Rect(8, 8, 24, 24)));
-        Operation("SetPixel diagonal", c =>
-        {
-            for (var i = 0; i < 64; i++)
-            {
-                c.SetPixel(new Pos(i, i), Rgba.White);
-            }
-
-            return c;
-        });
-        Operation("Map, swap red and blue", c => c.Map(color => new Rgba(color.B, color.G, color.R, color.A)));
-        Operation("ReplaceColor with tolerance", c => c.ReplaceColor(new Rgba(128, 128, 128), Rgba.White, new Rgba(100, 100, 100, 255)));
-        Operation("Recolor", c => c.Recolor(Rgba.Blue));
-        Operation("Tint", c => c.Tint(new Rgba(255, 0, 0, 100)));
-        Operation("Grayscale", c => c.Grayscale());
-        Operation("Grayscale of the left half", c => c.Grayscale(new Rect(0, 0, 32, 64)));
-        Operation("Invert", c => c.Invert());
-        Operation("Opacity 0.4", c => c.Opacity(0.4f));
-        Operation("Brightness 1.6", c => c.Brightness(1.6f));
-        Operation("Brightness 0.4", c => c.Brightness(0.4f));
-        Operation("Contrast 1.8", c => c.Contrast(1.8f));
-        Operation("Contrast 0.4", c => c.Contrast(0.4f));
-        Operation("Saturation 0", c => c.Saturation(0f));
-        Operation("Saturation 2", c => c.Saturation(2f));
-        Operation("Blur 3", c => c.Blur(3));
-        Operation("Sharpen 2, 2", c => c.Sharpen(2, 2f));
-        Operation("FlipHorizontal", c => c.FlipHorizontal());
-        Operation("FlipVertical", c => c.FlipVertical());
-        Operation("Rotate90", c => c.Rotate90());
-        Operation("Rotate180", c => c.Rotate180());
-        Operation("Rotate270", c => c.Rotate270());
-        Operation("Crop", c => c.Crop(new Rect(16, 16, 32, 32)));
-        Operation("Pad on every side", c => c.Pad(8, Rgba.White));
-        Operation("Pad per side", c => c.Pad(16, 0, 0, 16, new Rgba(255, 200, 0)));
-        Operation("RoundCorners 12", c => c.RoundCorners(12f));
-        Operation("RoundCorners per corner", c => c.RoundCorners(0f, 24f, 0f, 24f));
-        Operation("Draw an image with opacity", c => c.Draw(Samples.Icon(Rgba.Red), new Pos(16, 16), 0.8f));
-        Operation("Draw a part of a canvas", c => c.Draw(sample.Clone().Invert(), new Pos(0, 0), 1f, new Rect(0, 0, 32, 64)));
-        Operation("QuickEdit of an image", _ => sample.ToImage().QuickEdit(c => c.Invert().RoundCorners(16f)).ToCanvas());
-    }
-
-    private static void AddFileItems(MenuItemCollection items, DirectCanvas sample)
-    {
-        var loaded = items.Add<IconItem>(x =>
-        {
-            x.Text = "Loaded from a file";
-            x.IconSize = 48;
-        });
-
-        items.AddAction("Save a PNG and load it", () => RoundTrip(sample, loaded, ".png"));
-        items.AddAction("Save a half transparent JPG on white and load it", () => RoundTrip(sample.Clone().Opacity(0.5f), loaded, ".jpg"));
-        items.AddAction("Save a BMP and load it", () => RoundTrip(sample, loaded, ".bmp"));
-        items.AddAction("TryFromFile with a missing path", () => Console.WriteLine("TryFromFile: " + DirectImage.TryFromFile(Path.Combine(Path.GetTempPath(), "missing.png"), out _)));
-    }
-
-    private static void RoundTrip(DirectCanvas canvas, IconItem target, string extension)
-    {
-        var path = Path.Combine(Path.GetTempPath(), $"dottray_direct_{Guid.NewGuid():N}{extension}");
-
-        try
-        {
-            canvas.SaveToFile(path, Rgba.White);
-
-            var image = DirectImage.FromFile(path);
-            target.Icon = image;
-            target.Text = $"Loaded from {extension}, {image.Dimensions.Width}x{image.Dimensions.Height}";
-        }
-        finally
-        {
-            File.Delete(path);
-        }
     }
 }
 
@@ -1819,9 +1472,6 @@ file sealed class DrawingGalleryItem : MenuItemBase
         new RadialGradientBrush(Stops, new PosF(0.5f, 0.5f), new PosF(0.2f, 0.2f), extendMode: GradientExtendMode.Wrap)
     ];
 
-    private readonly DirectImage _photo = Samples.Gradient().ToImage();
-    private readonly DirectImage _pixels = Samples.Checker(4, Rgba.White, new Rgba(30, 30, 30)).ToImage();
-
     protected override Dim Measure(MeasuringContext context) => new Dim(Columns * (Cell + Gap) + Gap, Rows * (Cell + Gap) + Gap);
 
     protected override void Draw(DrawingContext context)
@@ -1835,8 +1485,6 @@ file sealed class DrawingGalleryItem : MenuItemBase
         DrawShapes(context, CellAt);
         DrawSymbols(context, CellAt);
         DrawBrushes(context, CellAt);
-        DrawImages(context, CellAt);
-        DrawImageOptions(context, CellAt);
     }
 
     private static void DrawShapes(DrawingContext context, Func<int, int, RectF> cell)
@@ -1894,29 +1542,6 @@ file sealed class DrawingGalleryItem : MenuItemBase
         {
             context.FillRect(cell(i, 2), Brushes[i]);
         }
-    }
-
-    private void DrawImages(DrawingContext context, Func<int, int, RectF> cell)
-    {
-        context.DrawImage(_photo, cell(0, 3));
-        context.DrawImage(_photo, cell(1, 3), new ImageOptions { Opacity = 0.4f });
-
-        var modes = Enum.GetValues<InterpolationMode>();
-        for (var i = 0; i < modes.Length; i++)
-        {
-            context.DrawImage(_pixels, cell(2 + i, 3), new ImageOptions { InterpolationMode = modes[i] });
-        }
-    }
-
-    private void DrawImageOptions(DrawingContext context, Func<int, int, RectF> cell)
-    {
-        context.DrawImage(_photo, cell(0, 4), new ImageOptions { Tint = Sunset });
-        context.DrawImage(_photo, cell(1, 4), new ImageOptions { Tint = SolidColorBrush.Red });
-        context.DrawImage(_photo, cell(2, 4), new ImageOptions { SourceBounds = new Rect(0, 0, 32, 32) });
-        context.DrawImage(_photo, cell(3, 4), new ImageOptions { SourceBounds = new Rect(16, 16, 32, 32), Opacity = 0.7f });
-
-        context.FillRect(cell(4, 4), Sunset);
-        context.DrawImage(_photo, cell(4, 4), new ImageOptions { Opacity = 0.5f });
     }
 }
 

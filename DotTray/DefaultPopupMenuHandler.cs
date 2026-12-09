@@ -19,11 +19,12 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
     private static readonly PInvoke.WndProc HelperWndProc = HelperWndProcFunc;
     private static readonly Lock HelperClassLock = new();
     private static nint helperClassName;
-    private static int appThemeInitialized;
+    private static int appModeInitialized;
 
     private nint helperHWnd;
     private bool isOpen;
     private volatile bool requestedReopen;
+    private volatile bool requestedClose;
     private volatile bool disposed;
 
     /// <summary>
@@ -82,9 +83,10 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
             helper = PInvoke.CreateWindowEx(0, EnsureHelperClass(), nint.Zero, 0, 0, 0, 0, 0, PInvoke.HWND_MESSAGE, nint.Zero, NativeLibrary.GetMainProgramHandle(), nint.Zero);
             if (helper == nint.Zero) throw new Win32Exception(Marshal.GetLastPInvokeError());
 
+            requestedClose = false;
             Volatile.Write(ref helperHWnd, helper);
 
-            RunMenuLoop(ownerHWnd, mousePosition);
+            RunMenuLoop(owner, mousePosition);
         }
         finally
         {
@@ -92,6 +94,7 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
             if (helper != nint.Zero) PInvoke.DestroyWindow(helper);
 
             requestedReopen = false;
+            requestedClose = false;
             Volatile.Write(ref isOpen, false);
         }
     }
@@ -107,7 +110,7 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
         var helper = Volatile.Read(ref helperHWnd);
         if (helper == nint.Zero) return;
 
-        requestedReopen = false;
+        requestedClose = true;
         PInvoke.PostMessage(helper, WM_MENUREFRESH, nint.Zero, nint.Zero);
     }
 
@@ -144,11 +147,14 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
         PInvoke.PostMessage(helper, WM_MENUREFRESH, nint.Zero, nint.Zero);
     }
 
-    private void RunMenuLoop(nint ownerHWnd, MousePosition mousePosition)
+    private void RunMenuLoop<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) where THandler : class, INotifyIconHandler
     {
-        do
+        while (true)
         {
             requestedReopen = false;
+
+            var ownerHWnd = owner.NativeWindowHandle;
+            if (ownerHWnd == nint.Zero) return;
 
             var clicked = TrackMenu(ownerHWnd, mousePosition);
             if (clicked is not null)
@@ -158,9 +164,14 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
                 return;
             }
 
-            if (requestedReopen && !disposed) DrainPendingMessages();
+            if (!requestedReopen || requestedClose || disposed || owner.NativeWindowHandle == nint.Zero) break;
+
+            DiscardPendingRefreshes();
+
+            if (requestedClose) break;
         }
-        while (requestedReopen && !disposed);
+
+        if (!requestedClose && PInvoke.GetForegroundWindow() == owner.NativeWindowHandle) owner.ReturnFocusToNotificationArea();
     }
 
     private MenuItemBase? TrackMenu(nint ownerHWnd, MousePosition mousePosition)
@@ -213,7 +224,7 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
 
                     if (hSubmenu == nint.Zero)
                     {
-                        AppendItem(hMenu, submenu, itemsById, ref nextId);
+                        PInvoke.AppendMenu(hMenu, PInvoke.MF_STRING | PInvoke.MF_GRAYED, 0, submenu.Text);
                         break;
                     }
 
@@ -283,32 +294,39 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
         }
     }
 
-    private static void DrainPendingMessages()
+    private void DiscardPendingRefreshes()
     {
-        while (PInvoke.PeekMessage(out var message, nint.Zero, 0, 0, PInvoke.PM_REMOVE))
-        {
-            PInvoke.TranslateMessage(ref message);
-            PInvoke.DispatchMessage(ref message);
-        }
+        var helper = Volatile.Read(ref helperHWnd);
+        if (helper == nint.Zero) return;
 
-        Thread.Sleep(1);
+        while (PInvoke.PeekMessage(out _, helper, WM_MENUREFRESH, WM_MENUREFRESH, PInvoke.PM_REMOVE)) { }
     }
 
     private static void ApplyMenuTheme(nint ownerHWnd)
     {
-        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763)) return;
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, PInvoke.Windows10Build1809)) return;
 
         try
         {
-            if (Interlocked.Exchange(ref appThemeInitialized, 1) == 0)
-            {
-                _ = PInvoke.SetPreferredAppMode(PInvoke.PreferredAppModeAllowDark);
-                PInvoke.RefreshImmersiveColorPolicyState();
-            }
+            if (Interlocked.Exchange(ref appModeInitialized, 1) == 0) AllowDarkModeForApp();
+
+            PInvoke.RefreshImmersiveColorPolicyState();
 
             PInvoke.AllowDarkModeForWindow(ownerHWnd, true);
             PInvoke.FlushMenuThemes();
         }
         catch (EntryPointNotFoundException) { }
+    }
+
+    private static void AllowDarkModeForApp()
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, PInvoke.Windows10Build1903))
+        {
+            _ = PInvoke.SetPreferredAppMode(1);
+            return;
+        }
+
+        var previous = PInvoke.SetPreferredAppMode(PInvoke.PreferredAppModeAllowDark);
+        if (previous != PInvoke.PreferredAppModeDefault) _ = PInvoke.SetPreferredAppMode(previous);
     }
 }

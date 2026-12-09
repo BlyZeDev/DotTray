@@ -12,6 +12,10 @@ public abstract class MenuItemBase : ItemBase
     /// <summary>
     /// The displayed text
     /// </summary>
+    /// <remarks>
+    /// An <c>&amp;</c> marks the next character as the access key (mnemonic) of the item.<br/>
+    /// To show a plain <c>&amp;</c> use <see cref="EscapeMnemonics(string)"/>
+    /// </remarks>
     public string Text
     {
         get;
@@ -51,6 +55,13 @@ public abstract class MenuItemBase : ItemBase
     /// Notifies that this instance is updated
     /// </summary>
     protected void Update() => Updated?.Invoke();
+
+    /// <summary>
+    /// Escapes every <c>&amp;</c> in <paramref name="text"/>, so it is shown as plain text instead of marking an access key
+    /// </summary>
+    /// <param name="text">The text to escape</param>
+    /// <returns>The text with every <c>&amp;</c> doubled</returns>
+    public static string EscapeMnemonics(string text) => text.Replace("&", "&&", StringComparison.Ordinal);
 }
 
 /// <summary>
