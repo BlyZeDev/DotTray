@@ -11,7 +11,7 @@ using DotTray.Direct.Items;
 using DotTray.Direct.Primitives;
 using DotTray.Direct.Typography;
 
-public static class DotTrayDirectTest // These tests are AI generated based on the library so I can focus on implementing
+public static class DotTrayDirectTest // These tests are mostly AI generated based on the library so I can focus on implementing
 {
     public static async Task TestAsync()
     {
@@ -47,7 +47,7 @@ public static class DotTrayDirectTest // These tests are AI generated based on t
                     var handler = new DirectPopupMenuHandler();
                     disposables.Add(handler);
 
-                    var icon = await NotifyIcon.RunAsync(tempIcon.FilePath, handler, cts.Token);
+                    var icon = await NotifyIcon.RunAsync(IconSource.FromFile(tempIcon.FilePath), handler, cts.Token);
                     disposables.Add(icon);
 
                     icon.SetToolTip(test.Name);

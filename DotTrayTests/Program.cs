@@ -7,8 +7,8 @@ sealed class Program
 {
     static async Task Main()
     {
-        //await DotTrayTest.TestAsync();
-        await DotTrayDirectTest.TestAsync();
+        await DotTrayTest.TestAsync();
+        //await DotTrayDirectTest.TestAsync();
         
         Console.ReadLine();
     }

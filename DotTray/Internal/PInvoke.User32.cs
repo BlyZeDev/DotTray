@@ -5,24 +5,36 @@ using System.Runtime.InteropServices;
 
 internal static partial class PInvoke
 {
-    [LibraryImport(User32, EntryPoint = "LoadImageW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-    public static partial nint LoadImage(nint hInst, string lpszName, uint uType, int cxDesired, int cyDesired, uint fuLoad);
+    [LibraryImport(User32, SetLastError = true)]
+    public static unsafe partial nint CreateIconFromResourceEx(byte* presbits, uint dwResSize, [MarshalAs(UnmanagedType.Bool)] bool fIcon, uint dwVer, int cxDesired, int cyDesired, uint flags);
 
     [LibraryImport(User32, SetLastError = true)]
-    public static partial nint CopyIcon(nint hIcon);
+    public static partial nint CopyImage(nint h, uint type, int cx, int cy, uint flags);
 
     [LibraryImport(User32, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool DestroyIcon(nint hIcon);
 
-    [LibraryImport(User32, EntryPoint = "RegisterClassW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [LibraryImport(User32, SetLastError = true)]
+    public static partial int GetSystemMetrics(int nIndex);
+
+    [LibraryImport(User32, SetLastError = true)]
+    public static partial int GetSystemMetricsForDpi(int nIndex, uint dpi);
+
+    [LibraryImport(User32, SetLastError = true)]
+    public static partial uint GetDpiForSystem();
+
+    [LibraryImport(User32, EntryPoint = "FindWindowW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    public static partial nint FindWindow(string? lpClassName, string? lpWindowName);
+
+    [LibraryImport(User32, EntryPoint = "RegisterClassW", SetLastError = true)]
     public static partial ushort RegisterClass(ref WNDCLASS lpwc);
 
-    [LibraryImport(User32, EntryPoint = "UnregisterClassW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [LibraryImport(User32, EntryPoint = "UnregisterClassW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool UnregisterClass(nint lpClassName, nint hInstance);
 
-    [LibraryImport(User32, EntryPoint = "CreateWindowExW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [LibraryImport(User32, EntryPoint = "CreateWindowExW", SetLastError = true)]
     public static partial nint CreateWindowEx(
         uint dwExStyle, nint lpClassName, nint lpWindowName,
         uint dwStyle, int x, int y, int nWidth, int nHeight,
@@ -34,6 +46,10 @@ internal static partial class PInvoke
 
     [LibraryImport(User32, EntryPoint = "DefWindowProcW", SetLastError = true)]
     public static partial nint DefWindowProc(nint hWnd, uint msg, nint wParam, nint lParam);
+
+    [LibraryImport(User32, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool ChangeWindowMessageFilterEx(nint hWnd, uint message, uint action, nint pChangeFilterStruct);
 
     [LibraryImport(User32, EntryPoint = "RegisterWindowMessageW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
     public static partial uint RegisterWindowMessage(string lpString);

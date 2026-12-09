@@ -5,10 +5,10 @@ internal static partial class PInvoke
     private const string User32 = "user32.dll";
     private const string Shell32 = "shell32.dll";
     private const string UxTheme = "uxtheme.dll";
-    private const string DwmApi = "dwmapi.dll";
 
     public const uint PM_REMOVE = 0x0001;
 
+    public const uint WM_NULL = 0x0000;
     public const uint WM_DESTROY = 0x0002;
     public const uint WM_CLOSE = 0x0010;
 
@@ -44,11 +44,11 @@ internal static partial class PInvoke
     public const uint MF_SEPARATOR = 0x00000800;
 
     public const uint TPM_LEFTALIGN = 0x0000;
+    public const uint TPM_RIGHTBUTTON = 0x0002;
+    public const uint TPM_RIGHTALIGN = 0x0008;
     public const uint TPM_BOTTOMALIGN = 0x0020;
-    public const uint TPM_RETURNCMD = 0x0100;
     public const uint TPM_NONOTIFY = 0x0080;
-
-    public const uint WM_NULL = 0x0000;
+    public const uint TPM_RETURNCMD = 0x0100;
 
     public const uint NIF_MESSAGE = 0x00000001;
     public const uint NIF_ICON = 0x00000002;
@@ -73,11 +73,23 @@ internal static partial class PInvoke
     public const uint NIM_DELETE = 0x00000002;
     public const uint NIM_SETVERSION = 0x00000004;
 
-    public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+    public const uint NOTIFYICON_VERSION_4 = 4;
 
-    public const int IMAGE_ICON = 1;
-    public const int LR_LOADFROMFILE = 0x00000010;
-    public const int LR_DEFAULTSIZE = 0x00000040;
+    public const uint LR_DEFAULTCOLOR = 0x00000000;
+    public const uint ICONRESOURCE_VERSION = 0x00030000;
+
+    public const int SM_MENUDROPALIGNMENT = 40;
+    public const int SM_CXSMICON = 49;
+    public const int SM_CXICON = 11;
+    public const uint IMAGE_ICON = 1;
+
+    public const int ERROR_CLASS_ALREADY_EXISTS = 1410;
+
+    public const uint MSGFLT_ALLOW = 1;
+
+    public const nint HWND_MESSAGE = -3;
 
     public const nint DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4;
+
+    public const int PreferredAppModeAllowDark = 1;
 }

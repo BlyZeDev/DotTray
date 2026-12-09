@@ -4,30 +4,40 @@ using DotTray.Internal;
 using DotTray.Internal.Models;
 using DotTray.Items;
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.Collections.Specialized;
-using System.Linq;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Threading;
 
 /// <summary>
 /// The default Win32 popup behaviour
 /// </summary>
-public sealed class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
+public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
 {
     private const uint WM_MENUREFRESH = PInvoke.WM_APP + 10;
 
-    private readonly SemaphoreSlim _semaphore = new(1, 1);
+    private static readonly PInvoke.WndProc HelperWndProc = HelperWndProcFunc;
+    private static readonly Lock HelperClassLock = new();
+    private static nint helperClassName;
+    private static int appThemeInitialized;
 
-    private volatile nint hWnd;
+    private nint helperHWnd;
+    private bool isOpen;
     private volatile bool requestedReopen;
+    private volatile bool disposed;
 
     /// <summary>
     /// The menu items of this handler
     /// </summary>
-    public ObservableCollection<ItemBase> Items { get; }
+    /// <remarks>
+    /// The collection can be changed from any thread, an open menu is rebuilt with the new items
+    /// </remarks>
+    public MenuItemCollection Items { get; }
+
+    /// <summary>
+    /// <see langword="true"/> if the menu of this handler is currently open, otherwise <see langword="false"/>
+    /// </summary>
+    public bool IsOpen => Volatile.Read(ref isOpen);
 
     /// <summary>
     /// Initializes the handler with an empty <see cref="Items"/> collection
@@ -35,87 +45,103 @@ public sealed class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
     public DefaultPopupMenuHandler()
     {
         Items = [];
-        Items.CollectionChanged += ItemsChanged;
+        Items.Changed += Refresh;
     }
 
     /// <inheritdoc/>
-    protected override void Show<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) => ShowPopupMenu(owner.NativeWindowHandle, mousePosition);
+    /// <remarks>
+    /// Called for a left click or keyboard selection of the icon. By default this opens the menu
+    /// </remarks>
+    protected override void Show<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) => OpenMenu(owner, mousePosition);
 
     /// <inheritdoc/>
-    protected override void ShowContext<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) => ShowPopupMenu(owner.NativeWindowHandle, mousePosition);
+    /// <remarks>
+    /// Called for a right click or the context menu key. By default this opens the menu
+    /// </remarks>
+    protected override void ShowContext<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) => OpenMenu(owner, mousePosition);
 
-    private void ItemsChanged(object? sender, NotifyCollectionChangedEventArgs args)
+    /// <summary>
+    /// Opens the menu at <paramref name="mousePosition"/> and returns when it is closed
+    /// </summary>
+    /// <param name="owner">The <see cref="NotifyIcon{THandler}"/> that owns the menu</param>
+    /// <param name="mousePosition">The screen position to open the menu at</param>
+    /// <exception cref="InvalidOperationException"></exception>
+    protected void OpenMenu<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) where THandler : class, INotifyIconHandler
     {
-        foreach (var item in args.OldItems?.OfType<MenuItemBase>() ?? [])
-        {
-            item.Updated -= Refresh;
-        }
+        if (!owner.IsOnIconThread) throw new InvalidOperationException("The menu can only be opened on the thread of its notify icon, eg. inside Show or ShowContext");
 
-        foreach (var item in args.NewItems?.OfType<MenuItemBase>() ?? [])
-        {
-            item.Updated += Refresh;
-        }
+        var ownerHWnd = owner.NativeWindowHandle;
+        if (disposed || ownerHWnd == nint.Zero) return;
 
-        if (args.Action is NotifyCollectionChangedAction.Reset && sender is IEnumerable items)
-        {
-            foreach (var item in items.OfType<MenuItemBase>())
-            {
-                item.Updated -= Refresh;
-                item.Updated += Refresh;
-            }
-        }
+        if (Interlocked.CompareExchange(ref isOpen, true, false)) return;
 
-        Refresh();
-    }
+        var helper = nint.Zero;
 
-    private void Refresh()
-    {
-        var currentHWnd = hWnd;
-        if (currentHWnd == nint.Zero) return;
-
-        requestedReopen = true;
-        PInvoke.PostMessage(currentHWnd, WM_MENUREFRESH, 0, 0);
-    }
-
-    private void ShowPopupMenu(nint ownerHWnd, MousePosition mousePosition)
-    {
-        if (!_semaphore.Wait(0)) return;
-
-        var wndProc = new PInvoke.WndProc(WndProcFunc);
-        var className = Marshal.StringToHGlobalUni($"{nameof(DefaultPopupMenuHandler)}Window{Guid.CreateVersion7()}");
-
-        var hInstance = NativeLibrary.GetMainProgramHandle();
         try
         {
-            var wndClass = new WNDCLASS
-            {
-                lpfnWndProc = Marshal.GetFunctionPointerForDelegate(wndProc),
-                hInstance = hInstance,
-                lpszClassName = className
-            };
-            if (PInvoke.RegisterClass(ref wndClass) == 0) return;
+            helper = PInvoke.CreateWindowEx(0, EnsureHelperClass(), nint.Zero, 0, 0, 0, 0, 0, PInvoke.HWND_MESSAGE, nint.Zero, NativeLibrary.GetMainProgramHandle(), nint.Zero);
+            if (helper == nint.Zero) throw new Win32Exception(Marshal.GetLastPInvokeError());
 
-            hWnd = PInvoke.CreateWindowEx(0, className, nint.Zero, 0, 0, 0, 0, 0, nint.Zero, nint.Zero, hInstance, nint.Zero);
-            if (hWnd == nint.Zero) return;
+            Volatile.Write(ref helperHWnd, helper);
 
             RunMenuLoop(ownerHWnd, mousePosition);
         }
         finally
         {
-            if (hWnd != nint.Zero)
-            {
-                PInvoke.DestroyWindow(hWnd);
-                hWnd = nint.Zero;
-            }
-
-            PInvoke.UnregisterClass(className, hInstance);
-            Marshal.FreeHGlobal(className);
+            Volatile.Write(ref helperHWnd, nint.Zero);
+            if (helper != nint.Zero) PInvoke.DestroyWindow(helper);
 
             requestedReopen = false;
-            _semaphore.Release();
-
-            GC.KeepAlive(wndProc);
+            Volatile.Write(ref isOpen, false);
         }
+    }
+
+    /// <summary>
+    /// Closes the open menu
+    /// </summary>
+    /// <remarks>
+    /// This can be called from any thread and returns immediately
+    /// </remarks>
+    public void CloseMenu()
+    {
+        var helper = Volatile.Read(ref helperHWnd);
+        if (helper == nint.Zero) return;
+
+        requestedReopen = false;
+        PInvoke.PostMessage(helper, WM_MENUREFRESH, nint.Zero, nint.Zero);
+    }
+
+    /// <summary>
+    /// Closes the open menu and stops listening to changes of <see cref="Items"/>
+    /// </summary>
+    public void Dispose()
+    {
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>
+    /// Releases the resources of this instance
+    /// </summary>
+    /// <param name="disposing"><see langword="true"/> if called from <see cref="Dispose()"/></param>
+    protected virtual void Dispose(bool disposing)
+    {
+        if (disposed) return;
+        disposed = true;
+
+        if (!disposing) return;
+
+        Items.Changed -= Refresh;
+        CloseMenu();
+    }
+
+    private void Refresh()
+    {
+        var helper = Volatile.Read(ref helperHWnd);
+        if (helper == nint.Zero) return;
+
+        requestedReopen = true;
+        PInvoke.PostMessage(helper, WM_MENUREFRESH, nint.Zero, nint.Zero);
     }
 
     private void RunMenuLoop(nint ownerHWnd, MousePosition mousePosition)
@@ -124,7 +150,7 @@ public sealed class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
         {
             requestedReopen = false;
 
-            var clicked = ShowMenu(ownerHWnd, mousePosition);
+            var clicked = TrackMenu(ownerHWnd, mousePosition);
             if (clicked is not null)
             {
                 if (clicked is CheckItem check) check.IsChecked = !check.IsChecked;
@@ -132,50 +158,91 @@ public sealed class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
                 return;
             }
 
-            if (requestedReopen)
-            {
-                DrainPendingMessages();
-            }
+            if (requestedReopen && !disposed) DrainPendingMessages();
         }
-        while (requestedReopen);
+        while (requestedReopen && !disposed);
     }
 
-    private MenuItemBase? ShowMenu(nint ownerHWnd, MousePosition mousePosition)
+    private MenuItemBase? TrackMenu(nint ownerHWnd, MousePosition mousePosition)
     {
-        var createdMenus = new List<nint>();
         var itemsById = new Dictionary<nuint, MenuItemBase>();
+
+        var nextId = 1u;
+        var hMenu = BuildMenu(Items.GetSnapshot(), itemsById, ref nextId);
+        if (hMenu == nint.Zero) return null;
 
         try
         {
-            var nextId = 1u;
-            var hMenu = BuildMenu(Items, createdMenus, itemsById, ref nextId);
-            if (hMenu == nint.Zero) return null;
-
-            TryEnableDarkMode(ownerHWnd);
+            ApplyMenuTheme(ownerHWnd);
             PInvoke.SetForegroundWindow(ownerHWnd);
+
+            var horizontal = PInvoke.GetSystemMetrics(PInvoke.SM_MENUDROPALIGNMENT) != 0 ? PInvoke.TPM_RIGHTALIGN : PInvoke.TPM_LEFTALIGN;
 
             var result = PInvoke.TrackPopupMenuEx(
                 hMenu,
-                PInvoke.TPM_LEFTALIGN | PInvoke.TPM_BOTTOMALIGN | PInvoke.TPM_RETURNCMD | PInvoke.TPM_NONOTIFY,
+                horizontal | PInvoke.TPM_BOTTOMALIGN | PInvoke.TPM_RIGHTBUTTON | PInvoke.TPM_RETURNCMD | PInvoke.TPM_NONOTIFY,
                 mousePosition.X,
                 mousePosition.Y,
                 ownerHWnd,
                 nint.Zero);
 
-            PInvoke.PostMessage(ownerHWnd, PInvoke.WM_NULL, 0, 0);
+            PInvoke.PostMessage(ownerHWnd, PInvoke.WM_NULL, nint.Zero, nint.Zero);
 
             return result != 0 && itemsById.TryGetValue((nuint)result, out var clicked) ? clicked : null;
         }
         finally
         {
-            foreach (var menu in createdMenus)
-            {
-                PInvoke.DestroyMenu(menu);
-            }
+            PInvoke.DestroyMenu(hMenu);
         }
     }
 
-    private static nint WndProcFunc(nint hWnd, uint msg, nint wParam, nint lParam)
+    private static nint BuildMenu(ItemBase[] items, Dictionary<nuint, MenuItemBase> itemsById, ref uint nextId)
+    {
+        var hMenu = PInvoke.CreatePopupMenu();
+        if (hMenu == nint.Zero) return nint.Zero;
+
+        foreach (var item in items)
+        {
+            switch (item)
+            {
+                case SeparatorItem: PInvoke.AppendMenu(hMenu, PInvoke.MF_SEPARATOR, 0, null); break;
+
+                case SubmenuItem submenu:
+                    var children = submenu.Items.GetSnapshot();
+                    var hSubmenu = children.Length > 0 ? BuildMenu(children, itemsById, ref nextId) : nint.Zero;
+
+                    if (hSubmenu == nint.Zero)
+                    {
+                        AppendItem(hMenu, submenu, itemsById, ref nextId);
+                        break;
+                    }
+
+                    var submenuFlags = PInvoke.MF_STRING | PInvoke.MF_POPUP;
+                    if (submenu.IsDisabled) submenuFlags |= PInvoke.MF_GRAYED;
+
+                    if (!PInvoke.AppendMenu(hMenu, submenuFlags, (nuint)hSubmenu, submenu.Text)) PInvoke.DestroyMenu(hSubmenu);
+                    break;
+
+                case MenuItemBase menuItem: AppendItem(hMenu, menuItem, itemsById, ref nextId); break;
+            }
+        }
+
+        return hMenu;
+    }
+
+    private static void AppendItem(nint hMenu, MenuItemBase item, Dictionary<nuint, MenuItemBase> itemsById, ref uint nextId)
+    {
+        var id = nextId++;
+        itemsById[id] = item;
+
+        var flags = PInvoke.MF_STRING;
+        if (item.IsDisabled) flags |= PInvoke.MF_GRAYED;
+        if (item is CheckItem check && check.IsChecked) flags |= PInvoke.MF_CHECKED;
+
+        PInvoke.AppendMenu(hMenu, flags, id, item.Text);
+    }
+
+    private static nint HelperWndProcFunc(nint hWnd, uint msg, nint wParam, nint lParam)
     {
         if (msg == WM_MENUREFRESH)
         {
@@ -186,45 +253,34 @@ public sealed class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
         return PInvoke.DefWindowProc(hWnd, msg, wParam, lParam);
     }
 
-    private static nint BuildMenu(IEnumerable<ItemBase> items, List<nint> createdMenus, Dictionary<nuint, MenuItemBase> itemsById, ref uint nextId)
+    private static nint EnsureHelperClass()
     {
-        var hMenu = PInvoke.CreatePopupMenu();
-        if (hMenu == nint.Zero) return nint.Zero;
-
-        createdMenus.Add(hMenu);
-
-        foreach (var item in items)
+        lock (HelperClassLock)
         {
-            switch (item)
+            if (helperClassName != nint.Zero) return helperClassName;
+
+            var name = Marshal.StringToHGlobalUni($"{nameof(DotTray)}.{nameof(DefaultPopupMenuHandler)}");
+
+            var wndClass = new WNDCLASS
             {
-                case SeparatorItem:
-                    PInvoke.AppendMenu(hMenu, PInvoke.MF_SEPARATOR, 0, null);
-                    break;
+                lpfnWndProc = Marshal.GetFunctionPointerForDelegate(HelperWndProc),
+                hInstance = NativeLibrary.GetMainProgramHandle(),
+                lpszClassName = name
+            };
 
-                case SubmenuItem { Items.Count: > 0 } submenu:
-                    var hSubmenu = BuildMenu(submenu.Items, createdMenus, itemsById, ref nextId);
-                    if (hSubmenu == nint.Zero) break;
-
-                    var submenuFlags = PInvoke.MF_STRING | PInvoke.MF_POPUP;
-                    if (submenu.IsDisabled) submenuFlags |= PInvoke.MF_GRAYED;
-
-                    PInvoke.AppendMenu(hMenu, submenuFlags, (nuint)hSubmenu, submenu.Text);
-                    break;
-
-                case MenuItemBase menuItem:
-                    var id = nextId++;
-                    itemsById[id] = menuItem;
-
-                    var flags = PInvoke.MF_STRING;
-                    if (menuItem.IsDisabled) flags |= PInvoke.MF_GRAYED;
-                    if (menuItem is CheckItem { IsChecked: true }) flags |= PInvoke.MF_CHECKED;
-
-                    PInvoke.AppendMenu(hMenu, flags, id, menuItem.Text);
-                    break;
+            if (PInvoke.RegisterClass(ref wndClass) == 0)
+            {
+                var error = Marshal.GetLastPInvokeError();
+                if (error != PInvoke.ERROR_CLASS_ALREADY_EXISTS)
+                {
+                    Marshal.FreeHGlobal(name);
+                    throw new Win32Exception(error);
+                }
             }
-        }
 
-        return hMenu;
+            helperClassName = name;
+            return name;
+        }
     }
 
     private static void DrainPendingMessages()
@@ -238,37 +294,21 @@ public sealed class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
         Thread.Sleep(1);
     }
 
-    private static void TryEnableDarkMode(nint hWnd)
+    private static void ApplyMenuTheme(nint ownerHWnd)
     {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763)) return;
+
         try
         {
-            var enabled = 1;
-            PInvoke.DwmSetWindowAttribute(hWnd, PInvoke.DWMWA_USE_IMMERSIVE_DARK_MODE, ref enabled, sizeof(int));
-            
-            try
+            if (Interlocked.Exchange(ref appThemeInitialized, 1) == 0)
             {
-                _ = PInvoke.SetPreferredAppMode(1);
-            }
-            catch (Exception)
-            {
-                PInvoke.AllowDarkModeForApp(true);
+                _ = PInvoke.SetPreferredAppMode(PInvoke.PreferredAppModeAllowDark);
+                PInvoke.RefreshImmersiveColorPolicyState();
             }
 
-            PInvoke.AllowDarkModeForWindow(hWnd, true);
+            PInvoke.AllowDarkModeForWindow(ownerHWnd, true);
             PInvoke.FlushMenuThemes();
         }
-        catch (Exception) { }
-    }
-
-    void IDisposable.Dispose()
-    {
-        Items.CollectionChanged -= ItemsChanged;
-
-        foreach (var item in Items.OfType<MenuItemBase>())
-        {
-            item.Updated -= Refresh;
-        }
-
-        _semaphore.Dispose();
+        catch (EntryPointNotFoundException) { }
     }
 }

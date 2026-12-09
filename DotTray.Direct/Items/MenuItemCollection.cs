@@ -1,6 +1,5 @@
-﻿namespace DotTray.Direct;
+﻿namespace DotTray.Direct.Items;
 
-using DotTray.Direct.Items;
 using System.Collections;
 
 /// <summary>

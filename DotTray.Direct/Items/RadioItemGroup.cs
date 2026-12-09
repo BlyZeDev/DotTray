@@ -1,5 +1,4 @@
 ﻿namespace DotTray.Direct.Items;
-
 /// <summary>
 /// Represents a group of <see cref="RadioItem"/> instances of which at most one can be selected at a time
 /// </summary>

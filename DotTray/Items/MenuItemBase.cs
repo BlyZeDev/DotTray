@@ -54,7 +54,7 @@ public abstract class MenuItemBase : ItemBase
 }
 
 /// <summary>
-/// Represents the base for a default Win32 menu item
+/// Represents the generic base for a default Win32 menu item
 /// </summary>
 public abstract class MenuItemBase<T> : MenuItemBase where T : MenuItemBase<T>
 {

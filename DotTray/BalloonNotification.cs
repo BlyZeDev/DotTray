@@ -1,47 +1,69 @@
 ﻿namespace DotTray;
 
+using DotTray.Internal;
 using DotTray.Internal.Models;
 using System;
 
 /// <summary>
-/// Represents a balloon message that can be shown using <see cref="NotifyIcon"/>
+/// Represents a balloon message that can be shown using <see cref="NotifyIcon{THandler}.ShowBalloon(BalloonNotification)"/>
 /// </summary>
 public sealed record BalloonNotification
 {
     /// <summary>
+    /// The maximum length of <see cref="Title"/>, longer texts are truncated
+    /// </summary>
+    public const int MaxTitleLength = NOTIFYICONDATA.SZINFOTITLE_LENGTH - 1;
+
+    /// <summary>
+    /// The maximum length of <see cref="Message"/>, longer texts are truncated
+    /// </summary>
+    public const int MaxMessageLength = NOTIFYICONDATA.SZINFO_LENGTH - 1;
+
+    /// <summary>
     /// The title of the notification
     /// </summary>
     /// <remarks>
-    /// This is truncated to fit into the allowed Windows balloon notification title character length
+    /// This is truncated to <see cref="MaxTitleLength"/> characters
     /// </remarks>
+    /// <exception cref="ArgumentNullException"></exception>
     public required string Title
     {
         get;
-        init => field = value.Length > NOTIFYICONDATA.SZINFOTITLE_LENGTH ? value[..NOTIFYICONDATA.SZINFOTITLE_LENGTH] : value;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            field = NativeString.Truncate(value, MaxTitleLength);
+        }
     }
 
     /// <summary>
     /// The message of the notification
     /// </summary>
     /// <remarks>
-    /// This is truncated to fit into the allowed Windows balloon notification message character length
+    /// This is truncated to <see cref="MaxMessageLength"/> characters. It must not be empty, because Windows treats an empty message as "remove the balloon"
     /// </remarks>
+    /// <exception cref="ArgumentException"></exception>
     public required string Message
     {
         get;
-        init => field = value.Length > NOTIFYICONDATA.SZINFO_LENGTH ? value[..NOTIFYICONDATA.SZINFO_LENGTH] : value;
+        init
+        {
+            ArgumentException.ThrowIfNullOrEmpty(value);
+            field = NativeString.Truncate(value, MaxMessageLength);
+        }
     }
 
     /// <summary>
     /// The icon of the notification
     /// </summary>
+    /// <remarks>
+    /// The default is <see cref="BalloonNotificationIcon.None"/>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"></exception>
     public BalloonNotificationIcon Icon
     {
         get;
-        init
-        {
-            if (Enum.IsDefined(value)) field = value;
-        }
+        init => field = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, $"The value is not a defined {nameof(BalloonNotificationIcon)}");
     } = BalloonNotificationIcon.None;
 
     /// <summary>

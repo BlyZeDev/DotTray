@@ -16,11 +16,19 @@ internal static class NativeString
         }
 
         var destinationSpan = MemoryMarshal.CreateSpan(ref destination[0], capacity);
-        var source = value.AsSpan();
+        var source = Truncate(value, capacity - 1).AsSpan();
 
-        var length = Math.Min(source.Length, capacity - 1);
+        source.CopyTo(destinationSpan);
+        destination[source.Length] = char.MinValue;
+    }
 
-        source[..length].CopyTo(destinationSpan);
-        destination[length] = char.MinValue;
+    public static string Truncate(string value, int maxLength)
+    {
+        if (value.Length <= maxLength) return value;
+
+        var length = maxLength;
+        if (length > 0 && char.IsHighSurrogate(value[length - 1])) length--;
+
+        return value[..length];
     }
 }
