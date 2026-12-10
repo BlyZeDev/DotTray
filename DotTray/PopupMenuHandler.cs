@@ -6,7 +6,7 @@
 public abstract class PopupMenuHandler : INotifyIconHandler
 {
     /// <inheritdoc/>
-    void INotifyIconHandler.HandleInteraction<THandler>(NotifyIcon<THandler> owner, NotifyIconInteractedEventArgs args)
+    void INotifyIconHandler.HandleInteraction(NotifyIcon owner, NotifyIconInteractedEventArgs args)
     {
         switch (args.Type)
         {
@@ -20,16 +20,16 @@ public abstract class PopupMenuHandler : INotifyIconHandler
     /// <summary>
     /// Called when the popup menu is requested
     /// </summary>
-    /// <param name="owner">The <see cref="NotifyIcon{THandler}"/> that owns this handler</param>
+    /// <param name="owner">The <see cref="NotifyIcon"/> that owns this handler</param>
     /// <param name="mousePosition">The coordinates of the cursor (in screen coordinates) at the exact moment the interaction occurred</param>
-    protected abstract void Show<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) where THandler : class, INotifyIconHandler;
+    protected abstract void Show(NotifyIcon owner, MousePosition mousePosition);
 
     /// <summary>
     /// Called when the popup context menu is requested
     /// </summary>
-    /// <param name="owner">The <see cref="NotifyIcon{THandler}"/> that owns this handler</param>
+    /// <param name="owner">The <see cref="NotifyIcon"/> that owns this handler</param>
     /// <param name="mousePosition">The coordinates of the cursor (in screen coordinates) at the exact moment the interaction occurred</param>
-    protected abstract void ShowContext<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) where THandler : class, INotifyIconHandler;
+    protected abstract void ShowContext(NotifyIcon owner, MousePosition mousePosition);
 
     /// <summary>
     /// Called when showing the tooltip is requested
@@ -37,9 +37,9 @@ public abstract class PopupMenuHandler : INotifyIconHandler
     /// <remarks>
     /// It is recommended to disable the default tooltip as showing both might clash
     /// </remarks>
-    /// <param name="owner">The <see cref="NotifyIcon{THandler}"/> that owns this handler</param>
+    /// <param name="owner">The <see cref="NotifyIcon"/> that owns this handler</param>
     /// <param name="mousePosition">The coordinates of the cursor (in screen coordinates) at the exact moment the interaction occurred</param>
-    protected virtual void ShowToolTip<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) where THandler : class, INotifyIconHandler { }
+    protected virtual void ShowToolTip(NotifyIcon owner, MousePosition mousePosition) { }
 
     /// <summary>
     /// Called when hiding the tooltip is requested
@@ -47,7 +47,7 @@ public abstract class PopupMenuHandler : INotifyIconHandler
     /// <remarks>
     /// It is recommended to disable the default tooltip as showing both might clash
     /// </remarks>
-    /// <param name="owner">The <see cref="NotifyIcon{THandler}"/> that owns this handler</param>
+    /// <param name="owner">The <see cref="NotifyIcon"/> that owns this handler</param>
     /// <param name="mousePosition">The coordinates of the cursor (in screen coordinates) at the exact moment the interaction occurred</param>
-    protected virtual void HideToolTip<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) where THandler : class, INotifyIconHandler { }
+    protected virtual void HideToolTip(NotifyIcon owner, MousePosition mousePosition) { }
 }

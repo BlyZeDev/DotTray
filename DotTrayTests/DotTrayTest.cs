@@ -13,6 +13,8 @@ using System.Threading.Tasks;
 
 public static class DotTrayTest // These tests are mostly AI generated based on the library so I can focus on implementing
 {
+    private const string ThrownOnPurpose = "Thrown on purpose by the DotTray test";
+
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(2);
 
     public static async Task TestAsync()
@@ -31,6 +33,8 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
             Console.WriteLine();
             checker.PrintSummary();
         }
+
+        RunProcessEndingTests();
     }
 
     private static async Task RunAutomaticChecksAsync(Checker checker, TestIcons icons)
@@ -72,11 +76,14 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
                 var icon = NotifyIcon.Create(icons.FileSource, handler);
                 Assert(icon.NativeWindowHandle != nint.Zero, "no window handle after Create");
                 Assert(icon.Id is null, "an icon without a fixed id has an Id");
+                Assert(ReferenceEquals(icon.Handler, handler), "Handler is not the handler passed to Create");
 
                 foreach (var (_, source) in icons.All) icon.SetIcon(source);
 
                 icon.SetToolTip(new string('x', 500));
                 Assert(icon.ToolTip?.Length == NotifyIcon.MaxToolTipLength, $"tooltip length {icon.ToolTip?.Length}");
+                icon.SetToolTip(null);
+                Assert(icon.ToolTip is null, "tooltip not removed");
 
                 icon.Hide();
                 Assert(!icon.IsVisible, "still visible after Hide");
@@ -88,9 +95,11 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
                 icon.Dispose();
                 icon.Dispose();
 
-                Assert(icon.NativeWindowHandle == nint.Zero, "window handle still set after Dispose");
                 ExpectThrows<ObjectDisposedException>(() => icon.SetToolTip("after dispose"));
                 ExpectThrows<ObjectDisposedException>(() => icon.SetIcon(icons.FileSource));
+
+                Assert(WaitStopped(icon), "icon thread still running 2s after Dispose");
+                Assert(icon.NativeWindowHandle == nint.Zero, "window handle still set after the icon stopped");
             });
 
             checker.Check("Cancelling the token stops the icon", () =>
@@ -117,7 +126,7 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
                     try
                     {
                         var icon = await creating;
-                        Assert(await Task.Run(() => WaitStopped(icon)), "icon created before the cancel still running 2s later");
+                        Assert(await WaitStoppedAsync(icon), "icon created before the cancel still running 2s later");
                         Console.WriteLine("         the icon was shown before the cancel arrived and stopped afterwards");
                     }
                     catch (OperationCanceledException)
@@ -127,22 +136,74 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
                 }
             });
 
-            await checker.CheckAsync("CreateAsync starts and Dispose stops", async () =>
+            await checker.CheckAsync("CreateAsync starts, Dispose stops, WaitForCompletionAsync completes", async () =>
             {
                 var icon = await NotifyIcon.CreateAsync(icons.StreamSource, handler);
                 Assert(icon.NativeWindowHandle != nint.Zero, "no window handle after CreateAsync");
 
                 icon.Dispose();
-                Assert(icon.NativeWindowHandle == nint.Zero, "window handle still set after Dispose");
+
+                Assert(await WaitStoppedAsync(icon), "WaitForCompletionAsync did not complete 2s after Dispose");
+                Assert(icon.NativeWindowHandle == nint.Zero, "window handle still set after the icon stopped");
             });
 
-            checker.Check("30 start/stop cycles", () =>
+            checker.Check("WaitForCompletion returns at once when the icon already stopped", () =>
+            {
+                var icon = NotifyIcon.Create(icons.FileSource, handler);
+                icon.Dispose();
+                Assert(WaitStopped(icon), "icon still running 2s after Dispose");
+
+                var watch = Stopwatch.StartNew();
+                icon.WaitForCompletion();
+
+                Assert(watch.Elapsed < TimeSpan.FromMilliseconds(100), $"took {watch.ElapsedMilliseconds} ms");
+            });
+
+            await checker.CheckAsync("Cancelling WaitForCompletionAsync only stops waiting, the icon keeps running", async () =>
+            {
+                using (var icon = await NotifyIcon.CreateAsync(icons.FileSource, handler))
+                using (var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(200)))
+                {
+                    await ExpectThrowsAsync<OperationCanceledException>(() => icon.WaitForCompletionAsync(cts.Token));
+
+                    Assert(icon.NativeWindowHandle != nint.Zero, "icon stopped although only the wait was cancelled");
+                    icon.SetToolTip("still running");
+                }
+            });
+
+            checker.Check("Several WaitForCompletion calls complete together", () =>
+            {
+                var icon = NotifyIcon.Create(icons.FileSource, handler);
+                var waiting = Enumerable.Range(0, 4).Select(_ => Task.Run(() => icon.WaitForCompletion())).ToArray();
+
+                icon.Dispose();
+
+                Assert(Task.WaitAll(waiting, StopTimeout), "not every waiter completed 2s after Dispose");
+            });
+
+            checker.Check("30 create/dispose cycles without waiting", () =>
             {
                 var watch = Stopwatch.StartNew();
 
                 for (var i = 0; i < 30; i++)
                 {
                     using (NotifyIcon.Create(icons.BytesSource, handler)) { }
+                }
+
+                Console.WriteLine($"         {watch.ElapsedMilliseconds} ms total");
+                Assert(watch.Elapsed < TimeSpan.FromSeconds(15), "took longer than 15s");
+            });
+
+            checker.Check("30 create/dispose cycles, each waiting until stopped", () =>
+            {
+                var watch = Stopwatch.StartNew();
+
+                for (var i = 0; i < 30; i++)
+                {
+                    var icon = NotifyIcon.Create(icons.BytesSource, handler);
+                    icon.Dispose();
+
+                    Assert(WaitStopped(icon), $"cycle {i}: icon still running 2s after Dispose");
                 }
 
                 Console.WriteLine($"         {watch.ElapsedMilliseconds} ms total");
@@ -165,7 +226,7 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
                 }
             });
 
-            checker.Check("Several icons without an id run at the same time", () =>
+            checker.Check("Several icons without an id run at the same time and all stop", () =>
             {
                 var running = Enumerable.Range(0, 3).Select(_ => NotifyIcon.Create(icons.FileSource, handler)).ToArray();
 
@@ -177,6 +238,8 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
                 {
                     foreach (var icon in running) icon.Dispose();
                 }
+
+                Assert(running.All(WaitStopped), "not every icon stopped 2s after Dispose");
             });
         }
 
@@ -212,15 +275,15 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
 
     private static async Task RunInteractiveAsync(Checker checker, TestIcons icons)
     {
-        Console.WriteLine("Right click the tray icon for the menu, left click shows a balloon.");
-        Console.WriteLine("Keyboard: Win+B, arrow keys to the icon, Enter or Space = left click, Shift+F10 = menu, Esc in the menu returns the focus to the tray.");
+        Console.WriteLine("Left click the tray icon for the menu, right click shows a balloon.");
+        Console.WriteLine("Keyboard: Win+B, arrow keys to the icon, Enter or Space = menu, Shift+F10 = balloon, Esc in the menu returns the focus to the tray.");
         Console.WriteLine("Switch Windows between light and dark mode while this runs, the menu has to follow.");
-        Console.WriteLine("Exit through one of the exit items (or Ctrl+C) to finish the test.");
+        Console.WriteLine("Finish through one of the exit items or Ctrl+C. The test waits with WaitForCompletionAsync, so every exit ends that wait.");
 
         var exitReason = "unknown";
 
         using (var cts = new CancellationTokenSource())
-        using (var handler = new LeftClickBalloonHandler())
+        using (var handler = new RightClickBalloonHandler())
         using (var icon = await NotifyIcon.CreateAsync(icons.FileSource, handler, cts.Token))
         {
             ConsoleCancelEventHandler onCtrlC = (_, e) =>
@@ -341,6 +404,12 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
             };
             var clearItems = new MenuItem { Text = "Cl&ear items", Clicked = _ => dynamicItems.Items.Clear() };
 
+            var waitInHandler = new MenuItem
+            {
+                Text = "Call &WaitForCompletion inside the click handler (must be refused)",
+                Clicked = _ => checker.Throws<InvalidOperationException>("WaitForCompletion is refused on the icon thread", () => icon.WaitForCompletion())
+            };
+
             var exitDispose = new MenuItem
             {
                 Text = "Exit via Dispose() inside the click handler",
@@ -348,9 +417,6 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
                 {
                     exitReason = "Dispose inside click handler";
                     icon.Dispose();
-
-                    // Dispose doesn't cancel the token, which is what keeps this test running
-                    cts.Cancel();
                 }
             };
             var exitToken = new MenuItem
@@ -364,11 +430,11 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
             };
             var throwInHandler = new MenuItem
             {
-                Text = "Throw in click handler (crashes the test, icon must disappear first)",
+                Text = "Exit by throwing in the click handler (WaitForCompletionAsync must receive it)",
                 Clicked = _ =>
                 {
-                    checker.PrintSummary();
-                    throw new InvalidOperationException("Thrown on purpose by the DotTray test");
+                    exitReason = "Exception in click handler";
+                    throw new InvalidOperationException(ThrownOnPurpose);
                 }
             };
 
@@ -388,6 +454,7 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
                 removeItem,
                 clearItems,
                 new MenuItem { Text = "Disabled item", IsDisabled = true },
+                waitInHandler,
                 SeparatorItem.Instance,
                 exitDispose,
                 exitToken,
@@ -400,9 +467,18 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
                 if (liveUpdates.IsChecked) status.Text = $"Uptime: {uptime:hh\\:mm\\:ss}";
             }, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)))
             {
-                // A tray-only application keeps running like this, the icon thread doesn't keep the process alive
-                await Task.Run(cts.Token.WaitHandle.WaitOne);
-                Console.WriteLine($"Exited via: {exitReason}");
+                try
+                {
+                    await icon.WaitForCompletionAsync();
+                    Console.WriteLine($"Exited via: {exitReason}");
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Exited via: {exitReason}");
+
+                    if (ex is InvalidOperationException { Message: ThrownOnPurpose }) checker.Pass("The exception from the click handler reached WaitForCompletionAsync");
+                    else checker.Fail("Interactive test", ex);
+                }
             }
 
             Console.CancelKeyPress -= onCtrlC;
@@ -410,13 +486,79 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
             checker.Check("Icon is gone after the interactive exit", () =>
             {
                 Assert(WaitStopped(icon), "icon still running 2s after exit");
+                Assert(icon.NativeWindowHandle == nint.Zero, "window handle still set after the icon stopped");
                 ExpectThrows<ObjectDisposedException>(() => icon.SetToolTip("after exit"));
             });
         }
     }
 
-    private static bool WaitStopped<THandler>(NotifyIcon<THandler> icon) where THandler : class, INotifyIconHandler
-        => SpinWait.SpinUntil(() => icon.NativeWindowHandle == nint.Zero, StopTimeout);
+    private static void RunProcessEndingTests()
+    {
+        if (Console.IsInputRedirected) return;
+
+        Console.WriteLine();
+        Console.WriteLine("=== Optional, ends the process ===");
+        Console.WriteLine("1 = throw in a click handler while nothing waits: the icon must disappear, then the process must crash");
+        Console.WriteLine("2 = Environment.Exit in a click handler without Dispose: the icon must disappear");
+        Console.WriteLine("Any other key = quit");
+
+        var key = Console.ReadKey(intercept: true).KeyChar;
+        if (key is not ('1' or '2')) return;
+
+        var handler = new DefaultPopupMenuHandler();
+        var icon = NotifyIcon.Create(IconSource.FromBytes(TestIcons.GetIcoBytes(StockIconId.Error)), handler); // deliberately never disposed
+
+        handler.Items.Add(key == '1'
+            ? new MenuItem { Text = "Throw (the process must crash)", Clicked = _ => throw new InvalidOperationException(ThrownOnPurpose) }
+            : new MenuItem { Text = "Environment.Exit without Dispose", Clicked = _ => Environment.Exit(0) });
+
+        icon.SetToolTip("DotTray test: open the menu and click the item");
+        Console.WriteLine("Open the menu of the red icon, click its item, then check that no icon is left in the tray");
+
+        Thread.Sleep(Timeout.Infinite); // no WaitForCompletion here: a waiter would receive the exception instead of the process crashing
+    }
+
+    private static bool WaitStopped(NotifyIcon icon)
+    {
+        using (var timeout = new CancellationTokenSource(StopTimeout))
+        {
+            try
+            {
+                icon.WaitForCompletion(timeout.Token);
+            }
+            catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+            {
+                return false;
+            }
+            catch (Exception)
+            {
+                // stopped because a callback threw, that still counts as stopped
+            }
+
+            return true;
+        }
+    }
+
+    private static async Task<bool> WaitStoppedAsync(NotifyIcon icon)
+    {
+        using (var timeout = new CancellationTokenSource(StopTimeout))
+        {
+            try
+            {
+                await icon.WaitForCompletionAsync(timeout.Token);
+            }
+            catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+            {
+                return false;
+            }
+            catch (Exception)
+            {
+                // stopped because a callback threw, that still counts as stopped
+            }
+
+            return true;
+        }
+    }
 
     private static void Assert(bool condition, string message)
     {
@@ -451,20 +593,21 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
         throw new InvalidOperationException($"expected {typeof(TException).Name}");
     }
 
-    private sealed class LeftClickBalloonHandler : DefaultPopupMenuHandler
+    private sealed class RightClickBalloonHandler : DefaultPopupMenuHandler
     {
-        protected override void Show<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition)
-            => owner.ShowBalloon(new BalloonNotification
-            {
-                Title = "Left click",
-                Message = $"Clicked at {mousePosition.X}, {mousePosition.Y}. Right click opens the menu",
-                Icon = BalloonNotificationIcon.User,
-                NoSound = true
-            });
+        protected override void ShowContext(NotifyIcon owner, MousePosition mousePosition) => owner.ShowBalloon(new BalloonNotification
+        {
+            Title = "Right click",
+            Message = $"Clicked at {mousePosition.X}, {mousePosition.Y}. Left click opens the menu",
+            Icon = BalloonNotificationIcon.User,
+            NoSound = true
+        });
     }
 
     private sealed class Checker
     {
+        private static readonly Lock ConsoleLock = new Lock();
+
         private int passed;
         private int failed;
 
@@ -500,32 +643,37 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
         public Task ThrowsAsync<TException>(string name, Func<Task> test) where TException : Exception
             => CheckAsync(name, () => ExpectThrowsAsync<TException>(test));
 
-        public void PrintSummary()
+        public void Pass(string name)
         {
-            var color = failed == 0 ? ConsoleColor.Green : ConsoleColor.Red;
-            WriteLine(color, "DONE", $"{passed} passed, {failed} failed");
-        }
-
-        private void Pass(string name)
-        {
-            passed++;
+            Interlocked.Increment(ref passed);
             WriteLine(ConsoleColor.Green, "PASS", name);
         }
 
-        private void Fail(string name, Exception ex)
+        public void Fail(string name, Exception ex)
         {
-            failed++;
+            Interlocked.Increment(ref failed);
             WriteLine(ConsoleColor.Red, "FAIL", $"{name}: {ex.GetType().Name}: {ex.Message}");
+        }
+
+        public void PrintSummary()
+        {
+            var passedCount = Volatile.Read(ref passed);
+            var failedCount = Volatile.Read(ref failed);
+
+            WriteLine(failedCount == 0 ? ConsoleColor.Green : ConsoleColor.Red, "DONE", $"{passedCount} passed, {failedCount} failed");
         }
 
         private static void WriteLine(ConsoleColor color, string label, string text)
         {
-            var previous = Console.ForegroundColor;
+            lock (ConsoleLock)
+            {
+                var previous = Console.ForegroundColor;
 
-            Console.ForegroundColor = color;
-            Console.Write($"  {label} ");
-            Console.ForegroundColor = previous;
-            Console.WriteLine(text);
+                Console.ForegroundColor = color;
+                Console.Write($"  {label} ");
+                Console.ForegroundColor = previous;
+                Console.WriteLine(text);
+            }
         }
     }
 
@@ -574,7 +722,7 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
             if (File.Exists(FilePath)) File.Delete(FilePath);
         }
 
-        private static byte[] GetIcoBytes(StockIconId id)
+        public static byte[] GetIcoBytes(StockIconId id)
         {
             using (var icon = SystemIcons.GetStockIcon(id, StockIconOptions.SmallIcon))
             using (var stream = new MemoryStream())

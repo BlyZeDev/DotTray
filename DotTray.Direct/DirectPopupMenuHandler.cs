@@ -7,7 +7,7 @@ using DotTray.Direct.Primitives;
 /// The default popup behaviour handler, rendering with Direct2D and DirectWrite
 /// </summary>
 /// <remarks>
-/// One instance can be shared by multiple <see cref="NotifyIcon{THandler}"/> instances, only one popup is open at a time.<br/>
+/// One instance can be shared by multiple <see cref="NotifyIcon"/> instances, only one popup is open at a time.<br/>
 /// The popups run on a dedicated background thread that is owned by this instance
 /// </remarks>
 public class DirectPopupMenuHandler : PopupMenuHandler, IDisposable
@@ -85,17 +85,17 @@ public class DirectPopupMenuHandler : PopupMenuHandler, IDisposable
     /// <remarks>
     /// By default this opens the popup menu at the position of the mouse.<br/>
     /// Like native tray menus the popup hands the foreground back to the window of the notify icon when it closes, so Windows also closes the hidden icons flyout.<br/>
-    /// If you don't want this behaviour override <see cref="Show{THandler}(NotifyIcon{THandler}, MousePosition)"/> and don't call the <see langword="base"/> implementation
+    /// If you don't want this behaviour override <see cref="Show(NotifyIcon, MousePosition)"/> and don't call the <see langword="base"/> implementation
     /// </remarks>
-    protected override void Show<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) => _thread.Open(new Pos(mousePosition.X, mousePosition.Y), owner.NativeWindowHandle);
+    protected override void Show(NotifyIcon owner, MousePosition mousePosition) => _thread.Open(new Pos(mousePosition.X, mousePosition.Y), owner.NativeWindowHandle);
 
     /// <inheritdoc/>
     /// <remarks>
     /// By default this opens the popup menu at the position of the mouse.<br/>
     /// Like native tray menus the popup hands the foreground back to the window of the notify icon when it closes, so Windows also closes the hidden icons flyout.<br/>
-    /// If you don't want this behaviour override <see cref="ShowContext{THandler}(NotifyIcon{THandler}, MousePosition)"/> and don't call the <see langword="base"/> implementation
+    /// If you don't want this behaviour override <see cref="ShowContext(NotifyIcon, MousePosition)"/> and don't call the <see langword="base"/> implementation
     /// </remarks>
-    protected override void ShowContext<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) => Show(owner, mousePosition);
+    protected override void ShowContext(NotifyIcon owner, MousePosition mousePosition) => Show(owner, mousePosition);
 
     /// <summary>
     /// Closes the open popup, stops the popup thread and releases the rendering device

@@ -11,7 +11,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
-public sealed partial class NotifyIcon<THandler>
+public sealed partial class NotifyIcon
 {
     private const uint WM_APP_TRAYICON_CALLBACK = PInvoke.WM_APP + 1;
     private const uint WM_APP_TRAYICON_TOOLTIP = PInvoke.WM_APP + 2;
@@ -34,6 +34,7 @@ public sealed partial class NotifyIcon<THandler>
 
     private volatile StrongBox<Guid>? guid;
     private uint uid;
+    private uint pooledUid;
 
     private nint hIcon;
     private nint balloonIcon;
@@ -45,12 +46,13 @@ public sealed partial class NotifyIcon<THandler>
     private List<Exception>? failures;
 
     private bool disposed;
+    private int waiters;
 
     internal Task Started => _started.Task;
 
     internal Task Stopped => _stopped.Task;
 
-    internal NotifyIcon(nint hIcon, IconSource source, THandler handler, Guid? id, CancellationToken cancellationToken)
+    internal NotifyIcon(nint hIcon, IconSource source, INotifyIconHandler handler, Guid? id, CancellationToken cancellationToken)
     {
         guid = id.HasValue ? new StrongBox<Guid>(id.Value) : null;
         Handler = handler;
@@ -94,7 +96,7 @@ public sealed partial class NotifyIcon<THandler>
             {
                 _ = PInvoke.SetThreadDpiAwarenessContext(PInvoke.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
-                if (guid is null) uid = IconUidPool.Acquire();
+                if (guid is null) uid = pooledUid = IconUidPool.Acquire();
 
                 className = Marshal.StringToHGlobalUni($"{nameof(DotTray)}{nameof(NotifyIcon)}Window{Guid.CreateVersion7():N}");
 
@@ -119,6 +121,8 @@ public sealed partial class NotifyIcon<THandler>
                 }
 
                 if (!AddIcon() && IsTaskbarRunning()) throw new InvalidOperationException("Windows refused to add the notification icon");
+
+                AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
             }
             catch (Exception ex)
             {
@@ -143,22 +147,28 @@ public sealed partial class NotifyIcon<THandler>
 
             ThrowIfFailed();
         }
-        catch
+        catch (Exception ex)
         {
             Teardown(className, hInstance, classRegistered);
             tornDown = true;
+
+            _stopped.TrySetException(ex);
+            if (Volatile.Read(ref waiters) > 0) return;
 
             throw;
         }
         finally
         {
             if (!tornDown) Teardown(className, hInstance, classRegistered);
+            _stopped.TrySetResult();
             GC.KeepAlive(wndProc);
         }
     }
 
     private void Teardown(nint className, nint hInstance, bool classRegistered)
     {
+        AppDomain.CurrentDomain.ProcessExit -= OnProcessExit;
+
         var window = hWnd;
         if (window != nint.Zero) PInvoke.DestroyWindow(window);
 
@@ -180,11 +190,12 @@ public sealed partial class NotifyIcon<THandler>
         var pending = Interlocked.Exchange(ref pendingIcon, nint.Zero);
         if (pending != nint.Zero) PInvoke.DestroyIcon(pending);
 
-        IconUidPool.Release(uid);
-        uid = 0;
-
-        _stopped.TrySetResult();
+        ReleaseUid();
     }
+
+    private void OnProcessExit(object? sender, EventArgs e) => Dispose();
+
+    private void ReleaseUid() => IconUidPool.Release(Interlocked.Exchange(ref pooledUid, 0));
 
     private void RequestStop()
     {
@@ -253,8 +264,10 @@ public sealed partial class NotifyIcon<THandler>
 
         if (guid is null || !IsTaskbarRunning()) return false;
 
+        var acquired = IconUidPool.Acquire();
+        uid = acquired;
+        Volatile.Write(ref pooledUid, acquired);
         guid = null;
-        uid = IconUidPool.Acquire();
 
         return TryAddIcon();
     }
@@ -273,6 +286,8 @@ public sealed partial class NotifyIcon<THandler>
 
     private void RestoreIcon()
     {
+        if (Volatile.Read(ref disposed)) return;
+
         if (!ModifyIcon(FullState)) AddIcon();
     }
 
@@ -354,9 +369,10 @@ public sealed partial class NotifyIcon<THandler>
             uFlags = flags
         };
 
-        if (guid is not null)
+        var id = guid;
+        if (id is not null)
         {
-            data.guidItem = guid.Value;
+            data.guidItem = id.Value;
             data.uFlags |= PInvoke.NIF_GUID;
         }
         else

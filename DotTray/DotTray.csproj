@@ -6,7 +6,6 @@
     <IsAotCompatible>true</IsAotCompatible>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <GenerateDocumentationFile>True</GenerateDocumentationFile>
-    <ApplicationIcon>icon.ico</ApplicationIcon>
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
     <Authors>BlyZe</Authors>
     <Title>DotTray</Title>
@@ -19,16 +18,25 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <IncludeSymbols>True</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
-    <Version>3.2.0</Version>
-    <PackageReleaseNotes>- Balloon Notification now includes RespectQuietTime and Realtime
-- NotifyIcon now runs as Background Thread
-- SubmenuItem without child items is now disabled and can generally not be clicked anymore</PackageReleaseNotes>
+    <Version>4.0.0</Version>
+    <PackageReleaseNotes>Breaking changes
+- NotifyIcon is no longer generic: NotifyIcon&lt;THandler&gt; is now NotifyIcon and Handler is an INotifyIconHandler
+- INotifyIconHandler.HandleInteraction and the PopupMenuHandler methods are no longer generic
+- MenuItem is now sealed
+- Dispose no longer waits for the icon thread: the icon is removed immediately and the thread cleans up in the background
+
+New
+- WaitForCompletion and WaitForCompletionAsync wait until the icon has stopped
+- Exceptions from callbacks are thrown by WaitForCompletion/WaitForCompletionAsync if something is waiting, otherwise they still end the process
+- The icon is removed automatically when the process exits without Dispose
+
+Fixes
+- Dispose can no longer deadlock, it can be called from any thread including callbacks
+- A recreated icon gets its number back immediately, so Windows keeps recognizing it
+- An icon is no longer added back if Explorer restarts right after Dispose
+- The package no longer ships icon.ico as a content file</PackageReleaseNotes>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
-
-    <ItemGroup>
-    <Content Include="icon.ico" />
-  </ItemGroup>
 
   <ItemGroup>
     <None Include="..\icon.png">

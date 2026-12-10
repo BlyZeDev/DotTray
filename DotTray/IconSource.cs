@@ -5,11 +5,11 @@ using System;
 using System.IO;
 
 /// <summary>
-/// Represents the source of the icon shown by a <see cref="NotifyIcon{THandler}"/>
+/// Represents the source of the icon shown by a <see cref="NotifyIcon"/>
 /// </summary>
 /// <remarks>
 /// The derived types are <see cref="FileIconSource"/>, <see cref="DataIconSource"/> and <see cref="HandleIconSource"/>.<br/>
-/// A source can be reused any number of times, eg. to switch between status icons with <see cref="NotifyIcon{THandler}.SetIcon(IconSource)"/>
+/// A source can be reused any number of times, eg. to switch between status icons with <see cref="NotifyIcon.SetIcon(IconSource)"/>
 /// </remarks>
 public abstract class IconSource
 {

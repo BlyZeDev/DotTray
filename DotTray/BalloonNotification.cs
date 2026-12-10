@@ -5,7 +5,7 @@ using DotTray.Internal.Models;
 using System;
 
 /// <summary>
-/// Represents a balloon message that can be shown using <see cref="NotifyIcon{THandler}.ShowBalloon(BalloonNotification)"/>
+/// Represents a balloon message that can be shown using <see cref="NotifyIcon.ShowBalloon(BalloonNotification)"/>
 /// </summary>
 public sealed record BalloonNotification
 {

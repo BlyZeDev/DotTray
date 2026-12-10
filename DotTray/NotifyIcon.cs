@@ -3,142 +3,227 @@
 using DotTray.Internal;
 using DotTray.Internal.Models;
 using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
 /// <summary>
-/// Provides factory methods for creating Notification Icons
+/// Represents a Notification Icon that is displayed in the Taskbar
 /// </summary>
-public static class NotifyIcon
+/// <remarks>
+/// The icon runs on its own STA thread, which raises <see cref="Interacted"/> and calls the <see cref="Handler"/>.<br/>
+/// All members can be called from any thread.<br/>
+/// If a callback throws, the icon is removed. The exception is thrown by <see cref="WaitForCompletionAsync(CancellationToken)"/> / <see cref="WaitForCompletion(CancellationToken)"/> if something is waiting there; otherwise it is rethrown on the icon thread, which ends the process.
+/// </remarks>
+public sealed partial class NotifyIcon : IDisposable
 {
     /// <summary>
-    /// The maximum length of <see cref="NotifyIcon{THandler}.ToolTip"/>, longer texts are truncated
+    /// The maximum length of <see cref="ToolTip"/>, longer texts are truncated
     /// </summary>
     public const int MaxToolTipLength = NOTIFYICONDATA.SZTIP_LENGTH - 1;
 
-    /// <summary>
-    /// Creates a <see cref="NotifyIcon{THandler}"/> and waits until it is shown
-    /// </summary>
-    /// <remarks>
-    /// Windows identifies the icon by the path of your executable and a small number that is unique within your process.
-    /// The first icon of your process gets the number 1, the second one 2 and so on, the lowest free number is reused after an icon is disposed.
-    /// As long as your application creates its icons in the same order, user settings like "always show this icon" are kept across restarts and nothing piles up in the registry.<br/>
-    /// This is the right choice for almost every application. Use <see cref="Create{THandler}(IconSource, THandler, Guid, CancellationToken)"/> only if you need a fixed identity that doesn't depend on the order of creation
-    /// </remarks>
-    /// <param name="source">The source of the icon to display</param>
-    /// <param name="handler">The handler to use for interaction with this <see cref="NotifyIcon{THandler}"/> instance</param>
-    /// <param name="cancellationToken">Cancels waiting for the icon and stops it afterwards, the same as calling <see cref="NotifyIcon{THandler}.Dispose"/> without waiting</param>
-    /// <returns>The shown <see cref="NotifyIcon{THandler}"/></returns>
-    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled before the icon was shown, the icon is removed again</exception>
-    /// <exception cref="InvalidOperationException">Windows refused to add the icon</exception>
-    /// <exception cref="System.ComponentModel.Win32Exception"></exception>
-    public static NotifyIcon<THandler> Create<THandler>(IconSource source, THandler handler, CancellationToken cancellationToken = default)
-        where THandler : class, INotifyIconHandler => CreateCore(source, handler, null, cancellationToken);
+    internal bool IsOnIconThread => Thread.CurrentThread == _thread;
 
     /// <summary>
-    /// Creates a <see cref="NotifyIcon{THandler}"/> identified by <paramref name="id"/> and waits until it is shown
+    /// The fixed identifier Windows uses for this <see cref="NotifyIcon"/> instance, or <see langword="null"/> if it is identified by its window and a number that is unique within the process
     /// </summary>
     /// <remarks>
-    /// Windows binds a fixed <paramref name="id"/> to the path of the executable that first used it and allows only one icon per id at a time.
-    /// If Windows refuses the id, eg. because a second instance of your application is running or the executable was moved,
-    /// the icon is identified the same way as <see cref="Create{THandler}(IconSource, THandler, CancellationToken)"/> does instead and <see cref="NotifyIcon{THandler}.Id"/> is <see langword="null"/>
+    /// This is only set if the icon was created with an id and Windows accepted it, see <see cref="Create(IconSource, INotifyIconHandler, Guid, CancellationToken)"/>
     /// </remarks>
-    /// <param name="source">The source of the icon to display</param>
-    /// <param name="handler">The handler to use for interaction with this <see cref="NotifyIcon{THandler}"/> instance</param>
-    /// <param name="id">The fixed identifier of the icon, must not be <see cref="Guid.Empty"/></param>
-    /// <param name="cancellationToken">Cancels waiting for the icon and stops it afterwards, the same as calling <see cref="NotifyIcon{THandler}.Dispose"/> without waiting</param>
-    /// <returns>The shown <see cref="NotifyIcon{THandler}"/></returns>
-    /// <exception cref="ArgumentException"></exception>
-    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled before the icon was shown, the icon is removed again</exception>
-    /// <exception cref="InvalidOperationException">Windows refused to add the icon</exception>
-    /// <exception cref="System.ComponentModel.Win32Exception"></exception>
-    public static NotifyIcon<THandler> Create<THandler>(IconSource source, THandler handler, Guid id, CancellationToken cancellationToken = default)
-        where THandler : class, INotifyIconHandler => CreateCore(source, handler, ValidateId(id), cancellationToken);
+    public Guid? Id => guid?.Value;
 
     /// <summary>
-    /// Creates a <see cref="NotifyIcon{THandler}"/>, completing when it is shown
+    /// The underlying window handle used by this <see cref="NotifyIcon"/> instance, or <see cref="nint.Zero"/> after it stopped
     /// </summary>
     /// <remarks>
-    /// <inheritdoc cref="Create{THandler}(IconSource, THandler, CancellationToken)" path="/remarks/node()"/>
+    /// This can be used as owner handle for any child windows.<br/><br/>
+    /// <b>Use with caution</b>
     /// </remarks>
-    /// <param name="source">The source of the icon to display</param>
-    /// <param name="handler">The handler to use for interaction with this <see cref="NotifyIcon{THandler}"/> instance</param>
-    /// <param name="cancellationToken">Cancels waiting for the icon and stops it afterwards, the same as calling <see cref="NotifyIcon{THandler}.Dispose"/> without waiting</param>
-    /// <returns>The shown <see cref="NotifyIcon{THandler}"/></returns>
-    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled before the icon was shown, the icon is removed again</exception>
-    /// <exception cref="InvalidOperationException">Windows refused to add the icon</exception>
-    /// <exception cref="System.ComponentModel.Win32Exception"></exception>
-    public static Task<NotifyIcon<THandler>> CreateAsync<THandler>(IconSource source, THandler handler, CancellationToken cancellationToken = default)
-        where THandler : class, INotifyIconHandler => CreateCoreAsync(source, handler, null, cancellationToken);
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public nint NativeWindowHandle => hWnd;
 
     /// <summary>
-    /// Creates a <see cref="NotifyIcon{THandler}"/> identified by <paramref name="id"/>, completing when it is shown
+    /// The handler that handles interactions with this <see cref="NotifyIcon"/> instance
     /// </summary>
     /// <remarks>
-    /// <inheritdoc cref="Create{THandler}(IconSource, THandler, Guid, CancellationToken)" path="/remarks/node()"/>
+    /// The handler is not disposed together with the icon. If it is <see cref="IDisposable"/>, dispose it yourself after the icon
     /// </remarks>
-    /// <param name="source">The source of the icon to display</param>
-    /// <param name="handler">The handler to use for interaction with this <see cref="NotifyIcon{THandler}"/> instance</param>
-    /// <param name="id">The fixed identifier of the icon, must not be <see cref="Guid.Empty"/></param>
-    /// <param name="cancellationToken">Cancels waiting for the icon and stops it afterwards, the same as calling <see cref="NotifyIcon{THandler}.Dispose"/> without waiting</param>
-    /// <returns>The shown <see cref="NotifyIcon{THandler}"/></returns>
-    /// <exception cref="ArgumentException"></exception>
-    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled before the icon was shown, the icon is removed again</exception>
-    /// <exception cref="InvalidOperationException">Windows refused to add the icon</exception>
-    /// <exception cref="System.ComponentModel.Win32Exception"></exception>
-    public static Task<NotifyIcon<THandler>> CreateAsync<THandler>(IconSource source, THandler handler, Guid id, CancellationToken cancellationToken = default)
-        where THandler : class, INotifyIconHandler => CreateCoreAsync(source, handler, ValidateId(id), cancellationToken);
+    public INotifyIconHandler Handler { get; }
 
-    private static NotifyIcon<THandler> CreateCore<THandler>(IconSource source, THandler handler, Guid? id, CancellationToken cancellationToken) where THandler : class, INotifyIconHandler
+    /// <summary>
+    /// The tooltip text of this <see cref="NotifyIcon"/> instance, or <see langword="null"/> if no tooltip should be shown
+    /// </summary>
+    /// <remarks>
+    /// The default value is <see langword="null"/>
+    /// </remarks>
+    public string? ToolTip => toolTip;
+
+    /// <summary>
+    /// The current visibility of this <see cref="NotifyIcon"/>.<br/>
+    /// <see langword="true"/> if it is visible, otherwise <see langword="false"/>
+    /// </summary>
+    /// <remarks>
+    /// The default value is <see langword="true"/>
+    /// </remarks>
+    public bool IsVisible => isVisible;
+
+    /// <summary>
+    /// Fires whenever the user interacts with the <see cref="NotifyIcon"/> or a <see cref="BalloonNotification"/>
+    /// </summary>
+    /// <remarks>
+    /// <b>Note:</b> This event is raised on the <see cref="NotifyIcon"/>'s own STA thread
+    /// </remarks>
+    public event Action<NotifyIconInteractedEventArgs>? Interacted;
+
+    /// <summary>
+    /// Replaces the displayed icon
+    /// </summary>
+    /// <remarks>
+    /// The icon is loaded on the calling thread, so loading errors are thrown here. The same <paramref name="source"/> can be applied any number of times
+    /// </remarks>
+    /// <param name="source">The source of the new icon</param>
+    /// <exception cref="ObjectDisposedException"></exception>
+    public void SetIcon(IconSource source)
     {
-        var icon = Start(source, handler, id, cancellationToken);
-
-        try
-        {
-            icon.Started.WaitAsync(cancellationToken).GetAwaiter().GetResult();
-        }
-        catch (OperationCanceledException)
-        {
-            icon.Stopped.GetAwaiter().GetResult();
-            throw;
-        }
-
-        return icon;
-    }
-
-    private static async Task<NotifyIcon<THandler>> CreateCoreAsync<THandler>(IconSource source, THandler handler, Guid? id, CancellationToken cancellationToken) where THandler : class, INotifyIconHandler
-    {
-        var icon = Start(source, handler, id, cancellationToken);
-
-        try
-        {
-            await icon.Started.WaitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            await icon.Stopped.ConfigureAwait(false);
-            throw;
-        }
-
-        return icon;
-    }
-
-    private static Guid ValidateId(Guid id) => id != Guid.Empty ? id : throw new ArgumentException("The id must not be empty", nameof(id));
-
-    private static NotifyIcon<THandler> Start<THandler>(IconSource source, THandler handler, Guid? id, CancellationToken cancellationToken) where THandler : class, INotifyIconHandler
-    {
-        cancellationToken.ThrowIfCancellationRequested();
+        ThrowIfStopped();
 
         var hIcon = source.CreateHandle();
+        iconSource = source;
+
+        var replaced = Interlocked.Exchange(ref pendingIcon, hIcon);
+        if (replaced != nint.Zero) PInvoke.DestroyIcon(replaced);
 
         try
         {
-            return new NotifyIcon<THandler>(hIcon, source, handler, id, cancellationToken);
+            Post(WM_APP_TRAYICON_ICON);
         }
         catch
         {
-            PInvoke.DestroyIcon(hIcon);
+            var unused = Interlocked.Exchange(ref pendingIcon, nint.Zero);
+            if (unused != nint.Zero) PInvoke.DestroyIcon(unused);
+
             throw;
         }
+    }
+
+    /// <summary>
+    /// Sets the <see cref="ToolTip"/> for this <see cref="NotifyIcon"/> instance
+    /// </summary>
+    /// <remarks>
+    /// <paramref name="toolTip"/> is truncated to <see cref="MaxToolTipLength"/> characters
+    /// </remarks>
+    /// <param name="toolTip">The text to set as <see cref="ToolTip"/>, or <see langword="null"/> to show no tooltip</param>
+    /// <exception cref="ObjectDisposedException"></exception>
+    public void SetToolTip(string? toolTip)
+    {
+        ThrowIfStopped();
+
+        if (toolTip is not null) toolTip = NativeString.Truncate(toolTip, MaxToolTipLength);
+        if (string.Equals(this.toolTip, toolTip, StringComparison.Ordinal)) return;
+
+        this.toolTip = toolTip;
+        Post(WM_APP_TRAYICON_TOOLTIP);
+    }
+
+    /// <summary>
+    /// Hides this <see cref="NotifyIcon"/> instance
+    /// </summary>
+    /// <exception cref="ObjectDisposedException"></exception>
+    public void Hide() => SetVisibility(false);
+
+    /// <summary>
+    /// Shows this <see cref="NotifyIcon"/> instance
+    /// </summary>
+    /// <exception cref="ObjectDisposedException"></exception>
+    public void Show() => SetVisibility(true);
+
+    /// <summary>
+    /// Shows a balloon notification
+    /// </summary>
+    /// <remarks>
+    /// A balloon that was not shown yet is replaced by the newer one
+    /// </remarks>
+    /// <param name="balloon">The balloon notification to show</param>
+    /// <exception cref="ObjectDisposedException"></exception>
+    public void ShowBalloon(BalloonNotification balloon)
+    {
+        ThrowIfStopped();
+
+        Volatile.Write(ref pendingBalloon, balloon);
+        Post(WM_APP_TRAYICON_BALLOON);
+    }
+
+    /// <summary>
+    /// Waits until this <see cref="NotifyIcon"/> has stopped and its thread has released everything
+    /// </summary>
+    /// <param name="cancellationToken">Stops waiting</param>
+    /// <exception cref="OperationCanceledException"></exception>
+    public async Task WaitForCompletionAsync(CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref waiters);
+
+        try
+        {
+            await _stopped.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref waiters);
+        }
+    }
+
+    /// <summary>
+    /// Blocks until this <see cref="NotifyIcon"/> has stopped and its thread has released everything
+    /// </summary>
+    /// <param name="cancellationToken">Stops waiting</param>
+    /// <exception cref="OperationCanceledException"></exception>
+    /// <exception cref="InvalidOperationException"></exception>
+    public void WaitForCompletion(CancellationToken cancellationToken = default)
+    {
+        if (IsOnIconThread) throw new InvalidOperationException("Can't wait for the icon on its own thread");
+
+        WaitForCompletionAsync(cancellationToken).GetAwaiter().GetResult();
+    }
+
+    /// <summary>
+    /// Removes the icon immediately, its thread releases the remaining resources in the background
+    /// </summary>
+    /// <remarks>
+    /// This never waits for the icon thread, so it can be called from any thread, including from callbacks of this icon.<br/>
+    /// Use <see cref="WaitForCompletionAsync(CancellationToken)"/> to wait until everything is released
+    /// </remarks>
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref disposed, true)) return;
+
+        if (hWnd != nint.Zero) DeleteIcon();
+        ReleaseUid();
+        RequestStop();
+    }
+
+    private void SetVisibility(bool visible)
+    {
+        ThrowIfStopped();
+
+        if (isVisible == visible) return;
+
+        isVisible = visible;
+        Post(WM_APP_TRAYICON_VISIBILITY);
+    }
+
+    private void ThrowIfStopped() => ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) || hWnd == nint.Zero, this);
+
+    private void Post(uint message)
+    {
+        var handle = hWnd;
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) || handle == nint.Zero, this);
+
+        if (PInvoke.PostMessage(handle, message, nint.Zero, nint.Zero)) return;
+
+        var error = Marshal.GetLastPInvokeError();
+        ObjectDisposedException.ThrowIf(hWnd == nint.Zero, this);
+
+        throw new Win32Exception(error);
     }
 }

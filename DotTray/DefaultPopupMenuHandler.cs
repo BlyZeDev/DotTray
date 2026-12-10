@@ -17,7 +17,7 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
     private const uint WM_MENUREFRESH = PInvoke.WM_APP + 10;
 
     private static readonly PInvoke.WndProc HelperWndProc = HelperWndProcFunc;
-    private static readonly Lock HelperClassLock = new();
+    private static readonly Lock HelperClassLock = new Lock();
     private static nint helperClassName;
     private static int appModeInitialized;
 
@@ -53,21 +53,21 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
     /// <remarks>
     /// Called for a left click or keyboard selection of the icon. By default this opens the menu
     /// </remarks>
-    protected override void Show<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) => OpenMenu(owner, mousePosition);
+    protected override void Show(NotifyIcon owner, MousePosition mousePosition) => OpenMenu(owner, mousePosition);
 
     /// <inheritdoc/>
     /// <remarks>
     /// Called for a right click or the context menu key. By default this opens the menu
     /// </remarks>
-    protected override void ShowContext<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) => OpenMenu(owner, mousePosition);
+    protected override void ShowContext(NotifyIcon owner, MousePosition mousePosition) => OpenMenu(owner, mousePosition);
 
     /// <summary>
     /// Opens the menu at <paramref name="mousePosition"/> and returns when it is closed
     /// </summary>
-    /// <param name="owner">The <see cref="NotifyIcon{THandler}"/> that owns the menu</param>
+    /// <param name="owner">The <see cref="NotifyIcon"/> that owns the menu</param>
     /// <param name="mousePosition">The screen position to open the menu at</param>
     /// <exception cref="InvalidOperationException"></exception>
-    protected void OpenMenu<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) where THandler : class, INotifyIconHandler
+    protected void OpenMenu(NotifyIcon owner, MousePosition mousePosition)
     {
         if (!owner.IsOnIconThread) throw new InvalidOperationException("The menu can only be opened on the thread of its notify icon, eg. inside Show or ShowContext");
 
@@ -147,7 +147,7 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
         PInvoke.PostMessage(helper, WM_MENUREFRESH, nint.Zero, nint.Zero);
     }
 
-    private void RunMenuLoop<THandler>(NotifyIcon<THandler> owner, MousePosition mousePosition) where THandler : class, INotifyIconHandler
+    private void RunMenuLoop(NotifyIcon owner, MousePosition mousePosition)
     {
         while (true)
         {
