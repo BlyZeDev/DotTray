@@ -1,17 +1,28 @@
 ﻿namespace DotTray.Direct.Interaction;
 
+using System.Text;
+
 /// <summary>
 /// The mouse wheel was turned while the pointer is on an item
 /// </summary>
-public sealed record MouseWheel : MouseInteraction
+/// <remarks>
+/// The default action of the vertical wheel scrolls a menu that is too tall for the screen
+/// </remarks>
+public sealed class MouseWheel : MouseInteraction
 {
     /// <summary>
-    /// The distance the wheel was turned, a multiple of 120 for one notch, positive when turned away from the user or to the right
+    /// The distance, 120 per notch, positive when turned away from the user or to the right
     /// </summary>
     public required int Delta { get; init; }
 
     /// <summary>
-    /// <see langword="true"/> if the wheel is a horizontal one, otherwise <see langword="false"/>
+    /// Whether the wheel is horizontal
     /// </summary>
     public required bool IsHorizontal { get; init; }
+
+    private protected override void AppendMembers(StringBuilder builder)
+    {
+        builder.Append("Delta = ").Append(Delta).Append(", IsHorizontal = ").Append(IsHorizontal).Append(", ");
+        base.AppendMembers(builder);
+    }
 }

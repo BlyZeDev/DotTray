@@ -2,14 +2,15 @@
 
 using DotTray.Direct.Internal;
 using DotTray.Direct.Primitives;
+using System.Text;
 
 /// <summary>
-/// Describes an interaction with the mouse
+/// An interaction with the mouse
 /// </summary>
-public abstract record MouseInteraction : ItemInteraction
+public abstract class MouseInteraction : ItemInteraction
 {
     /// <summary>
-    /// The position of the pointer relative to the top left corner of the item, in DIPs
+    /// The position of the pointer relative to the item, in DIPs
     /// </summary>
     public required Pos Position { get; init; }
 
@@ -19,11 +20,16 @@ public abstract record MouseInteraction : ItemInteraction
     public required Pos ScreenPosition { get; init; }
 
     /// <summary>
-    /// The buttons that were held down while the interaction happened
+    /// The buttons that were held down
     /// </summary>
     public required MouseButtons Buttons
     {
         get;
         init => field = Ensure.EnumFlagsAreValid(value);
     }
+
+    private protected MouseInteraction() { }
+
+    private protected override void AppendMembers(StringBuilder builder)
+        => builder.Append("Position = ").Append(Position).Append(", ScreenPosition = ").Append(ScreenPosition).Append(", Buttons = ").Append(Buttons).Append(", ");
 }

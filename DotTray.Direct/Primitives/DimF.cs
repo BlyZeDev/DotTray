@@ -4,28 +4,28 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 
 /// <summary>
-/// Represents 2-dimensional size using floating point
+/// A size with floating point values
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Size = 8)]
 public readonly record struct DimF
 {
     /// <summary>
-    /// The default <see cref="DimF"/> instance
+    /// A size of 0 by 0
     /// </summary>
     public static readonly DimF Empty = default;
 
     /// <summary>
-    /// The X-coordinate of this <see cref="DimF"/> instance
+    /// The width
     /// </summary>
     public required readonly float Width { get; init; }
 
     /// <summary>
-    /// The Y-coordinate of this <see cref="DimF"/> instance
+    /// The height
     /// </summary>
     public required readonly float Height { get; init; }
 
     /// <summary>
-    /// Initializes a new instance of <see cref="DimF"/>
+    /// Creates a size
     /// </summary>
     /// <param name="width">The width</param>
     /// <param name="height">The height</param>
@@ -37,8 +37,8 @@ public readonly record struct DimF
     }
 
     /// <summary>
-    /// Implicitly converts <see cref="Dim"/> to <see cref="DimF"/>
+    /// Converts a <see cref="Dim"/>
     /// </summary>
-    /// <param name="dim">The dimensions to convert</param>
+    /// <param name="dim">The size to convert</param>
     public static implicit operator DimF(Dim dim) => new DimF(dim.Width, dim.Height);
 }

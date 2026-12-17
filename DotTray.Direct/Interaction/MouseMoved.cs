@@ -3,4 +3,4 @@
 /// <summary>
 /// The pointer moved inside an item
 /// </summary>
-public sealed record MouseMoved : MouseInteraction;
+public sealed class MouseMoved : MouseInteraction;

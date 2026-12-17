@@ -3,25 +3,24 @@
 using DotTray.Direct.Context;
 using DotTray.Direct.Imaging;
 using DotTray.Direct.Primitives;
-using DotTray.Direct.Typography;
 
 /// <summary>
-/// Represents a popup menu item that shows an icon in front of its text
+/// A menu item with an icon in front of its text
 /// </summary>
+/// <remarks>
+/// The icon is drawn in the leading column, so the texts of all items line up
+/// </remarks>
 public class IconItem : MenuItem
 {
-    private const float PaddingRatio = 0.3f;
-    private const float VerticalPaddingRatio = 0.15f;
-    private const float GapRatio = 0.6f;
     private const float DisabledOpacity = 0.4f;
 
     /// <summary>
-    /// The icon to display, or <see langword="null"/> to only reserve the space of the icon
+    /// The icon, or <see langword="null"/> to only reserve its space
     /// </summary>
     /// <remarks>
-    /// The image is scaled to fit the icon box while keeping its aspect ratio. The same <see cref="DirectImage"/> can be shared by many items
+    /// The image is fitted into the icon box, keeping its aspect ratio
     /// </remarks>
-    public virtual DirectImage? Icon
+    public DirectImage? Icon
     {
         get;
         set
@@ -29,14 +28,17 @@ public class IconItem : MenuItem
             if (ReferenceEquals(field, value)) return;
 
             field = value;
-            Update();
+            Invalidate();
         }
-    } = null;
+    }
 
     /// <summary>
-    /// The width and height of the square icon box, in DIPs, or <see langword="null"/> to match the line height of the text
+    /// The size of the square icon box in DIPs, or <see langword="null"/> to use <see cref="Styling.PopupStyle.IconSize"/>
     /// </summary>
-    public virtual int? IconSize
+    /// <remarks>
+    /// A size of 0 or less is <see langword="null"/>
+    /// </remarks>
+    public int? IconSize
     {
         get;
         set
@@ -47,40 +49,39 @@ public class IconItem : MenuItem
             field = value;
             Update();
         }
-    } = null;
+    }
 
     /// <summary>
-    /// The options the icon is drawn with
+    /// The options the icon is drawn with, the opacity is reduced while the item is disabled
     /// </summary>
-    /// <remarks>
-    /// While the item is disabled, the opacity is additionally reduced
-    /// </remarks>
-    public virtual ImageOptions IconOptions
+    /// <exception cref="ArgumentNullException"></exception>
+    public ImageOptions IconOptions
     {
         get;
         set
         {
+            ArgumentNullException.ThrowIfNull(value);
             if (Equals(field, value)) return;
 
             field = value;
-            Update();
+            Invalidate();
         }
     } = ImageOptions.Default;
 
     /// <summary>
-    /// Default configuration for <see cref="IconItem"/>
+    /// Creates an item without an icon
     /// </summary>
     public IconItem() { }
 
     /// <summary>
-    /// Draws the icon, which is the <see cref="Icon"/> fitted into <paramref name="box"/> by default
+    /// Draws <paramref name="icon"/> fitted into <paramref name="box"/>
     /// </summary>
     /// <remarks>
-    /// The box is square and vertically centered in the item. This is not called if <see cref="Icon"/> is <see langword="null"/>
+    /// The box is square and centered in the leading column. Not called without an <see cref="Icon"/>
     /// </remarks>
-    /// <param name="context">Context for drawing this instance</param>
-    /// <param name="icon">The icon to draw</param>
-    /// <param name="box">The bounds of the icon box</param>
+    /// <param name="context">The drawing context</param>
+    /// <param name="icon">The icon</param>
+    /// <param name="box">The icon box</param>
     protected virtual void DrawIcon(DrawingContext context, DirectImage icon, RectF box)
     {
         var dimensions = icon.Dimensions;
@@ -98,33 +99,16 @@ public class IconItem : MenuItem
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Adds the space of the icon in front of the text, which is reserved even without an <see cref="Icon"/> so the texts of all items line up
+    /// The leading column is as wide as the icon box
     /// </remarks>
-    protected override Dim MeasureContent(MeasuringContext context)
-    {
-        var content = base.MeasureContent(context);
-        var metrics = context.GetFontMetrics(TextInfo);
-
-        var iconHeight = GetIconSize(metrics) + (IconSize is null ? 0 : (int)MathF.Ceiling(GetVerticalPadding(metrics) * 2f));
-
-        return new Dim(GetIconOffset(metrics) + content.Width, Math.Max(content.Height, iconHeight));
-    }
+    internal protected override ItemColumns MeasureColumns(MeasuringContext context) => base.MeasureColumns(context) with { Leading = IconSize ?? context.Style.IconSize };
 
     /// <inheritdoc/>
-    protected override void DrawContent(DrawingContext context, Rect bounds)
+    protected override void DrawLeadingColumn(DrawingContext context, Rect bounds)
     {
-        var metrics = context.GetFontMetrics(TextInfo);
-        var size = GetIconSize(metrics);
+        if (Icon is null || bounds.Width <= 0) return;
 
-        if (Icon is not null) DrawIcon(context, Icon, new RectF(bounds.X + GetPadding(metrics), bounds.Y + (bounds.Height - size) / 2f, size, size));
-
-        var offset = GetIconOffset(metrics);
-        base.DrawContent(context, new Rect(bounds.X + offset, bounds.Y, bounds.Width - offset, bounds.Height));
+        var size = Math.Min(Math.Min(IconSize ?? context.Style.IconSize, bounds.Width), bounds.Height);
+        DrawIcon(context, Icon, new RectF(bounds.X + (bounds.Width - size) / 2f, bounds.Y + (bounds.Height - size) / 2f, size, size));
     }
-
-    private int GetIconSize(FontMetrics metrics) => IconSize ?? Math.Max(1, (int)MathF.Floor(metrics.LineHeight - GetVerticalPadding(metrics) * 2f));
-    private int GetIconOffset(FontMetrics metrics) => (int)MathF.Ceiling(GetPadding(metrics) + GetIconSize(metrics) + metrics.CapHeightOrEstimate * GapRatio);
-
-    private static float GetPadding(FontMetrics metrics) => metrics.CapHeightOrEstimate * PaddingRatio;
-    private static float GetVerticalPadding(FontMetrics metrics) => metrics.CapHeightOrEstimate * VerticalPaddingRatio;
 }

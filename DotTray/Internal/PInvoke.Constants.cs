@@ -100,4 +100,9 @@ internal static partial class PInvoke
 
     public const int Windows10Build1809 = 17763;
     public const int Windows10Build1903 = 18362;
+
+    public const uint WM_NCCREATE = 0x0081;
+    public const int GWLP_USERDATA = -21;
+    public const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
+    public const uint TPM_VERTICAL = 0x0040;
 }

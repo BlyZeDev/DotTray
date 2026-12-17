@@ -185,10 +185,10 @@ internal sealed class DirectSurface : IDisposable
         catch (COMException ex) when (_device.TryMarkLost(ex.HResult)) { }
     }
 
-    public ID2D1Brush CreateSolidBrush(Rgba color)
+    public ID2D1Brush GetSolidBrush(Rgba color)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        return _device.CreateSolidBrush(color);
+        return _device.GetSolidBrush(color);
     }
 
     public ID2D1Brush CreateLinearGradientBrush(ReadOnlySpan<GradientStop> stops, PointF start, PointF end, GradientExtendMode extendMode)
@@ -338,6 +338,8 @@ internal sealed class DirectSurface : IDisposable
             finally
             {
                 _context.SetAntialiasMode(PInvoke.D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+
+                brush.Native.SetOpacity(1f);
             }
         }
     }
@@ -360,7 +362,7 @@ internal sealed class DirectSurface : IDisposable
         return _device.MeasureText(text, info);
     }
 
-    public void DrawText(string text, TextInfo info, RectF bounds, IDirectBrush brush, DirectBrushContext context, int? underlineIndex = null)
+    public void DrawText(string text, TextInfo info, RectF bounds, IDirectBrush brush, DirectBrushContext context, int? underlineIndex, bool rightToLeft)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
 
@@ -368,33 +370,16 @@ internal sealed class DirectSurface : IDisposable
 
         bounds = SnapToPixels(bounds);
 
-        var layout = _device.CreateTextLayout(text, info, bounds.Width, bounds.Height);
+        var cached = _device.GetTextLayout(text, info, bounds.Width, bounds.Height, underlineIndex ?? -1, rightToLeft);
+        var textBounds = new RectF(bounds.X + cached.BrushBounds.X, bounds.Y + cached.BrushBounds.Y, cached.BrushBounds.Width, cached.BrushBounds.Height);
 
-        try
+        using (var native = brush.Create(context, textBounds))
         {
-            if (underlineIndex.HasValue && underlineIndex.Value >= 0 && underlineIndex.Value < text.Length)
-            {
-                layout.SetUnderline(true, new TextRange
-                {
-                    StartPosition = (uint)underlineIndex.Value,
-                    Length = 1
-                });
-            }
-
-            var brushBounds = _device.GetBrushBounds(layout, info);
-            var textBounds = new RectF(bounds.X + brushBounds.X, bounds.Y + brushBounds.Y, brushBounds.Width, brushBounds.Height);
-
-            using var native = brush.Create(context, textBounds);
-
             _context.DrawTextLayout(new PointF
             {
                 X = bounds.X,
                 Y = bounds.Y
-            }, layout, native.Native, PInvoke.D2D1_DRAW_TEXT_OPTIONS_CLIP | PInvoke.D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
-        }
-        finally
-        {
-            Com.Release(layout);
+            }, cached.Layout, native.Native, PInvoke.D2D1_DRAW_TEXT_OPTIONS_CLIP | PInvoke.D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
         }
     }
 

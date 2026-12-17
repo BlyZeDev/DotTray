@@ -1,7 +1,7 @@
 ﻿namespace DotTray.Direct.Typography;
 
 /// <summary>
-/// Identifies values of <see cref="FontMetrics"/>
+/// Values of <see cref="FontMetrics"/>
 /// </summary>
 [Flags]
 public enum FontMetricValues

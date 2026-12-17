@@ -1,21 +1,28 @@
 ﻿namespace DotTray.Direct.Interaction;
 
 using DotTray.Direct.Internal;
+using System.Text;
 
 /// <summary>
 /// A mouse button was released on an item
 /// </summary>
 /// <remarks>
-/// The default action for the left button is opening the submenu of the item if it has one, otherwise closing the menu
+/// The left button activates the item: the default action opens its submenu, otherwise it closes the menu. If the menu closes, this is delivered afterwards, see <see cref="Items.IInteractive.StaysOpenOnActivation"/>
 /// </remarks>
-public sealed record MouseUp : MouseInteraction
+public sealed class MouseUp : MouseInteraction
 {
     /// <summary>
-    /// The button that was released
+    /// The released button
     /// </summary>
     public required MouseButtons Button
     {
         get;
         init => field = Ensure.EnumFlagsAreValid(value);
+    }
+
+    private protected override void AppendMembers(StringBuilder builder)
+    {
+        builder.Append("Button = ").Append(Button).Append(", ");
+        base.AppendMembers(builder);
     }
 }

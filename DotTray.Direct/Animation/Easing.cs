@@ -1,11 +1,10 @@
 ﻿namespace DotTray.Direct.Animation;
 
 /// <summary>
-/// Describes how the progress of an animation changes over its duration
+/// How the progress of an animation changes over its duration
 /// </summary>
 /// <remarks>
-/// The animations run on the system compositor, which only knows cubic curves. Every easing except <see cref="Linear"/> is sampled into cubic segments when the animation starts,
-/// so a custom function is called a few dozen times per animated value and never per frame
+/// The compositor only knows cubic curves, so every easing except <see cref="Linear"/> is sampled into cubic segments when the animation starts. A custom function is called a few dozen times per animation, never per frame
 /// </remarks>
 public sealed class Easing
 {
@@ -18,12 +17,12 @@ public sealed class Easing
     public static readonly Easing Linear = new Easing(static x => x, 1);
 
     /// <summary>
-    /// Starts slow and speeds up (cubic)
+    /// Starts slow and speeds up
     /// </summary>
     public static readonly Easing EaseIn = new Easing(static x => x * x * x, PresetSegments);
 
     /// <summary>
-    /// Starts fast and slows down (cubic), which is what menus use when they open
+    /// Starts fast and slows down, like opening menus
     /// </summary>
     public static readonly Easing EaseOut = new Easing(static x =>
     {
@@ -32,7 +31,7 @@ public sealed class Easing
     }, PresetSegments);
 
     /// <summary>
-    /// Starts slow, speeds up and slows down again (cubic)
+    /// Starts slow, speeds up and slows down again
     /// </summary>
     public static readonly Easing EaseInOut = new Easing(static t =>
     {
@@ -53,13 +52,13 @@ public sealed class Easing
     }
 
     /// <summary>
-    /// Creates a cubic Bézier easing like the CSS <c>cubic-bezier()</c> function, with the curve going from (0, 0) to (1, 1)
+    /// Creates a cubic Bézier easing like the CSS <c>cubic-bezier()</c> function
     /// </summary>
-    /// <param name="x1">The x of the first control point, between 0 and 1</param>
+    /// <param name="x1">The x of the first control point, from 0 to 1</param>
     /// <param name="y1">The y of the first control point</param>
-    /// <param name="x2">The x of the second control point, between 0 and 1</param>
+    /// <param name="x2">The x of the second control point, from 0 to 1</param>
     /// <param name="y2">The y of the second control point</param>
-    /// <returns>The created easing</returns>
+    /// <returns>The easing</returns>
     public static Easing CubicBezier(float x1, float y1, float x2, float y2)
     {
         if (!float.IsFinite(x1) || x1 < 0f || x1 > 1f) throw new ArgumentOutOfRangeException(nameof(x1), x1, "The value has to be between 0 and 1");
@@ -74,11 +73,10 @@ public sealed class Easing
     /// Creates an easing from a function
     /// </summary>
     /// <remarks>
-    /// The function gets the time progress from 0 to 1 and returns the value progress, which should be 0 at 0 and 1 at 1. It may overshoot in between.<br/>
-    /// It is called on the popup thread when an animation starts
+    /// The function maps the time progress from 0 to 1 to the value progress, which should be 0 at 0 and 1 at 1 and may overshoot in between. It is called on the popup thread when an animation starts
     /// </remarks>
     /// <param name="function">The easing function</param>
-    /// <returns>The created easing</returns>
+    /// <returns>The easing</returns>
     public static Easing Custom(Func<float, float> function)
     {
         ArgumentNullException.ThrowIfNull(function);
@@ -86,7 +84,7 @@ public sealed class Easing
     }
 
     /// <summary>
-    /// Evaluates this easing
+    /// Evaluates the easing
     /// </summary>
     /// <param name="progress">The time progress, clamped to 0 to 1</param>
     /// <returns>The value progress</returns>

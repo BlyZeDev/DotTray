@@ -1,6 +1,6 @@
 <Solution>
   <Folder Name="/Solution Items/">
-    <File Path=".editorconfig" />
+    <File Path="Directory.Build.props" />
   </Folder>
   <Project Path="DotTray.Direct/DotTray.Direct.csproj" Id="6fda0519-8e2f-4577-8d0e-69af550c5196" />
   <Project Path="DotTray/DotTray.csproj" />

@@ -4,66 +4,66 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 
 /// <summary>
-/// Represents a location and size using floating point
+/// A rectangle with floating point values
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Size = 16)]
 public readonly record struct RectF
 {
     /// <summary>
-    /// The default <see cref="RectF"/> instance
+    /// An empty rectangle at (0, 0)
     /// </summary>
     public static readonly RectF Empty = default;
 
     /// <summary>
-    /// The X-coordinate of the upper-left corner of this <see cref="RectF"/> instance
+    /// The x-coordinate of the left edge
     /// </summary>
     public required readonly float X { get; init; }
     /// <summary>
-    /// The Y-coordinate of the upper-left corner of this <see cref="RectF"/> instance
+    /// The y-coordinate of the top edge
     /// </summary>
     public required readonly float Y { get; init; }
     /// <summary>
-    /// The Width of this <see cref="RectF"/> instance
+    /// The width
     /// </summary>
     public required readonly float Width { get; init; }
     /// <summary>
-    /// The Height of this <see cref="RectF"/> instance
+    /// The height
     /// </summary>
     public required readonly float Height { get; init; }
 
     /// <summary>
-    /// The position of this <see cref="RectF"/> instance
+    /// The top left corner
     /// </summary>
     public readonly PosF Position => new PosF(X, Y);
     /// <summary>
-    /// The dimensions of this <see cref="RectF"/> instance
+    /// The size
     /// </summary>
     public readonly DimF Dimensions => new DimF(Width, Height);
 
     /// <summary>
-    /// <inheritdoc cref="X"/>
+    /// The x-coordinate of the left edge, same as <see cref="X"/>
     /// </summary>
     public readonly float Left => X;
     /// <summary>
-    /// <inheritdoc cref="Y"/>
+    /// The y-coordinate of the top edge, same as <see cref="Y"/>
     /// </summary>
     public readonly float Top => Y;
     /// <summary>
-    /// The X-coordinate of the lower-right corner of this <see cref="RectF"/> instance
+    /// The x-coordinate of the right edge
     /// </summary>
     public readonly float Right => unchecked(X + Width);
     /// <summary>
-    /// The Y-coordinate of the lower-right corner of this <see cref="RectF"/> instance
+    /// The y-coordinate of the bottom edge
     /// </summary>
     public readonly float Bottom => unchecked(Y + Height);
 
     /// <summary>
-    /// Initializes a new instance of <see cref="RectF"/>
+    /// Creates a rectangle
     /// </summary>
-    /// <param name="x">The X-coordinate of the upper-left corner</param>
-    /// <param name="y">The Y-coordinate of the upper-left corner</param>
-    /// <param name="width">The width starting from <paramref name="x"/></param>
-    /// <param name="height">The height starting from <paramref name="y"/></param>
+    /// <param name="x">The x-coordinate of the left edge</param>
+    /// <param name="y">The y-coordinate of the top edge</param>
+    /// <param name="width">The width</param>
+    /// <param name="height">The height</param>
     [SetsRequiredMembers]
     public RectF(float x, float y, float width, float height)
     {
@@ -74,15 +74,15 @@ public readonly record struct RectF
     }
 
     /// <summary>
-    /// Initializes a new instance of <see cref="RectF"/>
+    /// Creates a rectangle
     /// </summary>
-    /// <param name="position">The coordinates of the upper-left corner</param>
-    /// <param name="dimensions">The dimensions starting from <paramref name="position"/></param>
+    /// <param name="position">The top left corner</param>
+    /// <param name="dimensions">The size</param>
     [SetsRequiredMembers]
     public RectF(PosF position, DimF dimensions) : this(position.X, position.Y, dimensions.Width, dimensions.Height) { }
 
     /// <summary>
-    /// Implicitly converts <see cref="Rect"/> to <see cref="RectF"/>
+    /// Converts a <see cref="Rect"/>
     /// </summary>
     /// <param name="rect">The rectangle to convert</param>
     public static implicit operator RectF(Rect rect) => new RectF(rect.X, rect.Y, rect.Width, rect.Height);

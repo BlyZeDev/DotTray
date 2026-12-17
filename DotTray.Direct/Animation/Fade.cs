@@ -6,7 +6,7 @@
 public sealed class Fade : IAnimation
 {
     /// <summary>
-    /// The duration of the animation
+    /// The duration
     /// </summary>
     public required TimeSpan Duration
     {
@@ -19,7 +19,7 @@ public sealed class Fade : IAnimation
     }
 
     /// <summary>
-    /// The easing this animation uses
+    /// The easing
     /// </summary>
     public required Easing Easing { get; init; }
 

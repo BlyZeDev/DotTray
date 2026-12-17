@@ -1,12 +1,12 @@
 ﻿namespace DotTray.Direct.Animation;
 
 /// <summary>
-/// An animation that does nothing, to turn off an animation that would otherwise be inherited
+/// No animation, eg. to turn off an inherited one
 /// </summary>
 public sealed class NoAnimation : IAnimation
 {
     /// <summary>
-    /// The shared instance of this animation type
+    /// The shared instance
     /// </summary>
     public static readonly NoAnimation Instance = new NoAnimation();
 

@@ -3,7 +3,7 @@
 using DotTray.Direct.Internal;
 
 /// <summary>
-/// Represents the interpolation mode used for image scaling or drawing operations
+/// How an image is interpolated when it is scaled
 /// </summary>
 public enum InterpolationMode : uint
 {

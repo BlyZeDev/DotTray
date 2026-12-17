@@ -7,14 +7,14 @@ using System.Linq;
 using System.Threading;
 
 /// <summary>
-/// Represents a thread-safe collection of menu items
+/// A thread-safe collection of menu items
 /// </summary>
 /// <remarks>
-/// The collection can be changed from any thread, also while the menu is open. An open menu is rebuilt with the new items.<br/>
-/// Enumerating returns a snapshot, so changing the collection while enumerating it is allowed
+/// Can be changed from any thread, also while the menu is open. Enumerating uses a snapshot, so the collection can be changed while it is enumerated
 /// </remarks>
 public sealed class MenuItemCollection : IList<ItemBase>, IReadOnlyList<ItemBase>
 {
+    private readonly SubmenuItem? _owner;
     private readonly Lock _syncRoot;
     private readonly List<ItemBase> _items;
 
@@ -35,10 +35,13 @@ public sealed class MenuItemCollection : IList<ItemBase>, IReadOnlyList<ItemBase
     bool ICollection<ItemBase>.IsReadOnly => false;
 
     /// <summary>
-    /// Initializes an empty <see cref="MenuItemCollection"/>
+    /// Creates an empty collection
     /// </summary>
-    public MenuItemCollection()
+    public MenuItemCollection() : this(null) { }
+
+    internal MenuItemCollection(SubmenuItem? owner)
     {
+        _owner = owner;
         _syncRoot = new Lock();
         _items = [];
     }
@@ -55,6 +58,8 @@ public sealed class MenuItemCollection : IList<ItemBase>, IReadOnlyList<ItemBase
         }
         set
         {
+            Validate(value);
+
             ItemBase previous;
 
             lock (_syncRoot)
@@ -72,6 +77,8 @@ public sealed class MenuItemCollection : IList<ItemBase>, IReadOnlyList<ItemBase
     /// <inheritdoc cref="ICollection{T}.Add(T)"/>
     public void Add(ItemBase item)
     {
+        Validate(item);
+
         lock (_syncRoot)
         {
             _items.Add(item);
@@ -82,13 +89,18 @@ public sealed class MenuItemCollection : IList<ItemBase>, IReadOnlyList<ItemBase
     }
 
     /// <summary>
-    /// Adds all <paramref name="items"/> to the end of the collection, the menu is rebuilt only once
+    /// Adds <paramref name="items"/> to the end, an open menu is rebuilt only once
     /// </summary>
     /// <param name="items">The items to add</param>
     public void AddRange(IEnumerable<ItemBase> items)
     {
         var added = items.ToArray();
         if (added.Length == 0) return;
+
+        foreach (var item in added)
+        {
+            Validate(item);
+        }
 
         lock (_syncRoot)
         {
@@ -105,6 +117,8 @@ public sealed class MenuItemCollection : IList<ItemBase>, IReadOnlyList<ItemBase
     /// <inheritdoc cref="IList{T}.Insert(int, T)"/>
     public void Insert(int index, ItemBase item)
     {
+        Validate(item);
+
         lock (_syncRoot)
         {
             _items.Insert(index, item);
@@ -117,8 +131,8 @@ public sealed class MenuItemCollection : IList<ItemBase>, IReadOnlyList<ItemBase
     /// <summary>
     /// Moves the item at <paramref name="oldIndex"/> to <paramref name="newIndex"/>
     /// </summary>
-    /// <param name="oldIndex">The index of the item to move</param>
-    /// <param name="newIndex">The index the item is moved to</param>
+    /// <param name="oldIndex">The current index of the item</param>
+    /// <param name="newIndex">The new index of the item</param>
     public void Move(int oldIndex, int newIndex)
     {
         lock (_syncRoot)
@@ -219,7 +233,6 @@ public sealed class MenuItemCollection : IList<ItemBase>, IReadOnlyList<ItemBase
     /// <summary>
     /// Returns an enumerator over a snapshot of the items
     /// </summary>
-    /// <returns><see cref="IEnumerator{T}"/></returns>
     public IEnumerator<ItemBase> GetEnumerator() => ((IEnumerable<ItemBase>)GetSnapshot()).GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
@@ -230,6 +243,27 @@ public sealed class MenuItemCollection : IList<ItemBase>, IReadOnlyList<ItemBase
         {
             return [.. _items];
         }
+    }
+
+    private void Validate(ItemBase item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+
+        if (_owner is null || item is not SubmenuItem submenu) return;
+
+        if (ReferenceEquals(submenu, _owner)) throw new InvalidOperationException("A submenu item can't be added to its own items");
+        if (submenu.Items.Contains(_owner, [])) throw new InvalidOperationException("The submenu item contains this submenu, adding it would create a cycle");
+    }
+
+    private bool Contains(SubmenuItem target, HashSet<SubmenuItem> visited)
+    {
+        foreach (var item in GetSnapshot())
+        {
+            if (item is not SubmenuItem submenu || !visited.Add(submenu)) continue;
+            if (ReferenceEquals(submenu, target) || submenu.Items.Contains(target, visited)) return true;
+        }
+
+        return false;
     }
 
     private void Attach(ItemBase item)

@@ -1,10 +1,10 @@
 ﻿namespace DotTray.Direct.Animation;
 
 /// <summary>
-/// One animatable value of a popup window, see <see cref="PopupAnimationContext"/>
+/// An animatable value of a popup window, see <see cref="PopupAnimationContext"/>
 /// </summary>
 /// <remarks>
-/// A track holds at most one animation, calling <see cref="Animate(float, float, TimeSpan, Easing?, TimeSpan)"/> again replaces the previous one
+/// A track holds one animation, animating it again replaces the previous one
 /// </remarks>
 public sealed class AnimationTrack
 {
@@ -18,11 +18,11 @@ public sealed class AnimationTrack
     /// Animates the value from <paramref name="from"/> to <paramref name="to"/>
     /// </summary>
     /// <remarks>
-    /// Until <paramref name="delay"/> has passed the value stays at <paramref name="from"/>, after the animation it stays at <paramref name="to"/>
+    /// The value stays at <paramref name="from"/> during <paramref name="delay"/> and at <paramref name="to"/> after the animation
     /// </remarks>
     /// <param name="from">The start value</param>
     /// <param name="to">The end value</param>
-    /// <param name="duration">The duration of the animation</param>
+    /// <param name="duration">The duration</param>
     /// <param name="easing">The easing, or <see langword="null"/> for <see cref="Easing.Linear"/></param>
     /// <param name="delay">The time before the animation starts</param>
     public void Animate(float from, float to, TimeSpan duration, Easing? easing = null, TimeSpan delay = default)
@@ -42,7 +42,7 @@ public sealed class AnimationTrack
     public void Set(float value) => Animate(value, value, TimeSpan.Zero);
 
     /// <summary>
-    /// Removes the animation of this track, the value stays at its default
+    /// Removes the animation, the value stays at its default
     /// </summary>
     public void Clear() => Keyframe = null;
 }

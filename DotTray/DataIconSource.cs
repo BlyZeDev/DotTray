@@ -5,7 +5,7 @@ using System;
 using System.IO;
 
 /// <summary>
-/// Represents an icon created from the bytes of an .ico file held in memory
+/// An icon from the bytes of an .ico file
 /// </summary>
 public sealed class DataIconSource : IconSource
 {
@@ -17,7 +17,7 @@ public sealed class DataIconSource : IconSource
     public ReadOnlyMemory<byte> Data => _data;
 
     /// <summary>
-    /// Initializes a new <see cref="DataIconSource"/> instance from a copy of <paramref name="data"/>
+    /// Creates a source from a copy of <paramref name="data"/>
     /// </summary>
     /// <param name="data">The bytes of an .ico file</param>
     /// <exception cref="InvalidDataException"></exception>
@@ -28,12 +28,12 @@ public sealed class DataIconSource : IconSource
     }
 
     /// <summary>
-    /// Initializes a new <see cref="DataIconSource"/> instance from the remaining content of <paramref name="stream"/>
+    /// Creates a source from the rest of <paramref name="stream"/>
     /// </summary>
     /// <remarks>
-    /// The stream is read to the end and copied, it is not disposed and not needed afterwards
+    /// The stream is read to the end and copied, it is not disposed
     /// </remarks>
-    /// <param name="stream">The stream containing an .ico file</param>
+    /// <param name="stream">A stream containing an .ico file</param>
     /// <exception cref="ArgumentException"></exception>
     /// <exception cref="InvalidDataException"></exception>
     public DataIconSource(Stream stream)
@@ -42,5 +42,5 @@ public sealed class DataIconSource : IconSource
         IcoDecoder.Validate(_data);
     }
 
-    private protected override nint CreateHandle(int size) => IcoDecoder.CreateHandle(_data, size);
+    private protected override nint CreateHandleCore(int size) => IcoDecoder.CreateHandle(_data, size);
 }

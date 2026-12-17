@@ -4,7 +4,7 @@ using DotTray.Direct.Internal;
 using System.Numerics;
 
 /// <summary>
-/// Represents the weight of a font
+/// The weight of a font, from 1 to 999
 /// </summary>
 public readonly record struct FontWeight : IMinMaxValue<FontWeight>
 {
@@ -65,22 +65,19 @@ public readonly record struct FontWeight : IMinMaxValue<FontWeight>
     public static readonly FontWeight UltraBlack = new FontWeight(PInvoke.DWRITE_FONT_WEIGHT_ULTRA_BLACK);
 
     /// <summary>
-    /// The value of this <see cref="FontWeight"/> instance
+    /// The weight
     /// </summary>
     public readonly int Value { get; }
 
     /// <summary>
-    /// Initializes a new <see cref="FontWeight"/>
+    /// Creates a weight
     /// </summary>
-    /// <remarks>
-    /// <paramref name="value"/> is clamped between <see cref="MinValue"/> and <see cref="MaxValue"/>
-    /// </remarks>
-    /// <param name="value">The value to use</param>
+    /// <param name="value">The weight, clamped to <see cref="MinValue"/> and <see cref="MaxValue"/></param>
     public FontWeight(int value) => Value = Math.Clamp(value, PInvoke.DWRITE_FONT_WEIGHT_MIN, PInvoke.DWRITE_FONT_WEIGHT_MAX);
 
     /// <summary>
-    /// Implicitly converts <see cref="FontWeight"/> to its <see cref="int"/> value
+    /// Converts the weight to its value
     /// </summary>
-    /// <param name="weight">The font weight</param>
+    /// <param name="weight">The weight</param>
     public static implicit operator int(FontWeight weight) => weight.Value;
 }

@@ -79,7 +79,7 @@ internal static unsafe class PopupWindowClass
     {
         EnsureRegistered(out var instance, out _, out _, out var dispatcher);
 
-        var hWnd = PInvoke.CreateWindowEx(0, dispatcher, nint.Zero, 0, 0, 0, 0, 0, PInvoke.HWND_MESSAGE, nint.Zero, instance, state);
+        var hWnd = PInvoke.CreateWindowEx(PInvoke.WS_EX_TOOLWINDOW | PInvoke.WS_EX_NOACTIVATE, dispatcher, nint.Zero, PInvoke.WS_POPUP, 0, 0, 0, 0, nint.Zero, nint.Zero, instance, state);
 
         return hWnd == nint.Zero ? throw new Win32Exception(Marshal.GetLastPInvokeError(), "Creating the popup dispatcher window failed") : hWnd;
     }

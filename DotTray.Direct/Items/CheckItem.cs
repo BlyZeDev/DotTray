@@ -3,92 +3,87 @@
 using DotTray.Direct.Context;
 using DotTray.Direct.Interaction;
 using DotTray.Direct.Primitives;
-using DotTray.Direct.Typography;
 
 /// <summary>
-/// Represents a popup menu item that can be checked
+/// A menu item with a check mark
 /// </summary>
+/// <remarks>
+/// The check mark is drawn in the leading column, so the texts of all items line up
+/// </remarks>
 public class CheckItem : MenuItem
 {
     private const float WidthRatio = 4f / 3f;
-    private const float PaddingRatio = 0.3f;
-    private const float GapRatio = 0.3f;
     private const float StrokeScale = 1.75f;
 
     /// <summary>
-    /// <see langword="true"/> if this instance is checked, otherwise <see langword="false"/>
+    /// Whether the item is checked
     /// </summary>
     public virtual bool IsChecked
     {
         get;
         set
         {
-            if (field.Equals(value)) return;
+            if (field == value) return;
 
             field = value;
-            Update();
+            Invalidate();
         }
     }
 
     /// <summary>
-    /// Default configuration for <see cref="CheckItem"/>
+    /// Creates an unchecked item
     /// </summary>
     public CheckItem() { }
 
     /// <summary>
-    /// Determines whether <paramref name="interaction"/> should toggle <see cref="IsChecked"/>
+    /// Whether <paramref name="interaction"/> toggles <see cref="IsChecked"/>, which is every activation by default
     /// </summary>
     /// <remarks>
-    /// By default, this is <see langword="true"/> for <see cref="MouseUp"/> of the left button and <see cref="KeyboardActivated"/>.<br/>
-    /// Override to change which interactions toggle the item, or return <see langword="false"/> to manage <see cref="IsChecked"/> manually
+    /// Override to change which interactions toggle the item, or return <see langword="false"/> to set <see cref="IsChecked"/> yourself
     /// </remarks>
-    /// <param name="interaction">The interaction that occurred</param>
-    /// <returns><see langword="true"/> to toggle <see cref="IsChecked"/>, otherwise <see langword="false"/></returns>
-    protected virtual bool ShouldToggle(ItemInteraction interaction) => interaction is MouseUp { Button: MouseButtons.Left } or KeyboardActivated;
+    /// <param name="interaction">The interaction</param>
+    /// <returns>Whether <see cref="IsChecked"/> is toggled</returns>
+    protected virtual bool ShouldToggle(ItemInteraction interaction) => interaction.IsActivation();
 
     /// <summary>
-    /// Draws the indicator that is shown while this instance is checked, which is a checkmark by default
+    /// Draws the indicator of a checked item, a check mark by default
     /// </summary>
     /// <remarks>
-    /// The box is as tall as the capital letters of the text and its bottom sits on the text baseline
+    /// The box is as tall as the capital letters and centered in the leading column
     /// </remarks>
-    /// <param name="context">Context for drawing this instance</param>
+    /// <param name="context">The drawing context</param>
     /// <param name="box">The bounds of the indicator</param>
     protected virtual void DrawCheckedIndicator(DrawingContext context, RectF box)
-        => context.DrawCheckmark(box, CurrentForeground, context.GetFontMetrics(TextInfo).StrokeThicknessOrEstimate * StrokeScale);
+        => context.DrawCheckmark(box, GetCurrentForeground(context.Style), context.GetFontMetrics(GetTextInfo(context.Style)).StrokeThicknessOrEstimate * StrokeScale);
 
     /// <summary>
-    /// Draws the indicator that is shown while this instance is not checked, which is nothing by default
+    /// Draws the indicator of an unchecked item, nothing by default
     /// </summary>
-    /// <param name="context">Context for drawing this instance</param>
-    /// <param name="box">The bounds of the indicator, same as for <see cref="DrawCheckedIndicator"/></param>
+    /// <param name="context">The drawing context</param>
+    /// <param name="box">The bounds of the indicator</param>
     protected virtual void DrawUncheckedIndicator(DrawingContext context, RectF box) { }
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Adds the space of the indicator in front of the text, which is reserved even while unchecked
+    /// The leading column is <see cref="Styling.PopupStyle.IconSize"/> wide
     /// </remarks>
-    protected override Dim MeasureContent(MeasuringContext context)
-    {
-        var content = base.MeasureContent(context);
-
-        return new Dim(GetIndicatorOffset(context.GetFontMetrics(TextInfo)) + content.Width, content.Height);
-    }
+    internal protected override ItemColumns MeasureColumns(MeasuringContext context) => base.MeasureColumns(context) with { Leading = context.Style.IconSize };
 
     /// <inheritdoc/>
-    protected override void DrawContent(DrawingContext context, Rect bounds)
+    protected override void DrawLeadingColumn(DrawingContext context, Rect bounds)
     {
-        var metrics = context.GetFontMetrics(TextInfo);
-        GetIndicatorMetrics(metrics, out var width, out var height, out var padding, out _);
+        if (bounds.Width <= 0) return;
 
-        var baseline = bounds.Y + metrics.BaselineIn(bounds.Height);
-        var box = new RectF(bounds.X + padding, baseline - height, width, height);
+        var metrics = context.GetFontMetrics(GetTextInfo(context.Style));
+
+        var height = MathF.Min(metrics.CapHeightOrEstimate, bounds.Height);
+        var width = MathF.Min(height * WidthRatio, bounds.Width);
+        var center = bounds.Top + metrics.CapCenterIn(bounds.Height);
+
+        var box = new RectF(bounds.X + (bounds.Width - width) / 2f, center - height / 2f, width, height);
 
         if (IsChecked) DrawCheckedIndicator(context, box);
         else DrawUncheckedIndicator(context, box);
-
-        var offset = GetIndicatorOffset(metrics);
-        base.DrawContent(context, new Rect(bounds.X + offset, bounds.Y, bounds.Width - offset, bounds.Height));
     }
 
     /// <inheritdoc/>
@@ -97,19 +92,5 @@ public class CheckItem : MenuItem
         if (ShouldToggle(interaction)) IsChecked = !IsChecked;
 
         base.OnInteraction(interaction);
-    }
-
-    private static int GetIndicatorOffset(FontMetrics metrics)
-    {
-        GetIndicatorMetrics(metrics, out var width, out _, out var padding, out var gap);
-        return (int)MathF.Ceiling(padding + width + gap);
-    }
-
-    private static void GetIndicatorMetrics(FontMetrics metrics, out float width, out float height, out float padding, out float gap)
-    {
-        height = metrics.CapHeightOrEstimate;
-        width = height * WidthRatio;
-        padding = height * PaddingRatio;
-        gap = height * GapRatio;
     }
 }

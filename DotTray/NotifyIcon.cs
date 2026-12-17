@@ -9,80 +9,68 @@ using System.Threading;
 using System.Threading.Tasks;
 
 /// <summary>
-/// Represents a Notification Icon that is displayed in the Taskbar
+/// An icon in the notification area of the taskbar
 /// </summary>
 /// <remarks>
-/// The icon runs on its own STA thread, which raises <see cref="Interacted"/> and calls the <see cref="Handler"/>.<br/>
-/// All members can be called from any thread.<br/>
-/// If a callback throws, the icon is removed. The exception is thrown by <see cref="WaitForCompletionAsync(CancellationToken)"/> / <see cref="WaitForCompletion(CancellationToken)"/> if something is waiting there; otherwise it is rethrown on the icon thread, which ends the process.
+/// The icon runs on its own STA thread, which raises <see cref="Interacted"/> and calls the <see cref="Handler"/>. All members can be called from any thread.<br/>
+/// If a callback throws, the icon is removed and the exception is thrown by <see cref="WaitForCompletion(CancellationToken)"/> or <see cref="WaitForCompletionAsync(CancellationToken)"/>, or ends the process if nothing waits
 /// </remarks>
 public sealed partial class NotifyIcon : IDisposable
 {
     /// <summary>
-    /// The maximum length of <see cref="ToolTip"/>, longer texts are truncated
+    /// The maximum length of <see cref="ToolTip"/>
     /// </summary>
     public const int MaxToolTipLength = NOTIFYICONDATA.SZTIP_LENGTH - 1;
 
     internal bool IsOnIconThread => Thread.CurrentThread == _thread;
 
     /// <summary>
-    /// The fixed identifier Windows uses for this <see cref="NotifyIcon"/> instance, or <see langword="null"/> if it is identified by its window and a number that is unique within the process
+    /// The fixed identifier of the icon, or <see langword="null"/> if it is identified by its window and a number
     /// </summary>
     /// <remarks>
-    /// This is only set if the icon was created with an id and Windows accepted it, see <see cref="Create(IconSource, INotifyIconHandler, Guid, CancellationToken)"/>
+    /// Only set if the icon was created with an id that Windows accepted, see <see cref="Create(IconSource, INotifyIconHandler, Guid, CancellationToken)"/>
     /// </remarks>
     public Guid? Id => guid?.Value;
 
     /// <summary>
-    /// The underlying window handle used by this <see cref="NotifyIcon"/> instance, or <see cref="nint.Zero"/> after it stopped
+    /// The handle of the icon's window, or <see cref="nint.Zero"/> after it stopped
     /// </summary>
     /// <remarks>
-    /// This can be used as owner handle for any child windows.<br/><br/>
-    /// <b>Use with caution</b>
+    /// Can be used as the owner of other windows
     /// </remarks>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public nint NativeWindowHandle => hWnd;
 
     /// <summary>
-    /// The handler that handles interactions with this <see cref="NotifyIcon"/> instance
+    /// Handles the interactions with the icon
     /// </summary>
     /// <remarks>
-    /// The handler is not disposed together with the icon. If it is <see cref="IDisposable"/>, dispose it yourself after the icon
+    /// The handler is not disposed with the icon
     /// </remarks>
     public INotifyIconHandler Handler { get; }
 
     /// <summary>
-    /// The tooltip text of this <see cref="NotifyIcon"/> instance, or <see langword="null"/> if no tooltip should be shown
+    /// The tooltip text, or <see langword="null"/> if there is none
     /// </summary>
-    /// <remarks>
-    /// The default value is <see langword="null"/>
-    /// </remarks>
     public string? ToolTip => toolTip;
 
     /// <summary>
-    /// The current visibility of this <see cref="NotifyIcon"/>.<br/>
-    /// <see langword="true"/> if it is visible, otherwise <see langword="false"/>
+    /// Whether the icon is visible, <see langword="true"/> by default
     /// </summary>
-    /// <remarks>
-    /// The default value is <see langword="true"/>
-    /// </remarks>
     public bool IsVisible => isVisible;
 
     /// <summary>
-    /// Fires whenever the user interacts with the <see cref="NotifyIcon"/> or a <see cref="BalloonNotification"/>
+    /// Raised for every interaction with the icon or its balloons, on the icon thread
     /// </summary>
-    /// <remarks>
-    /// <b>Note:</b> This event is raised on the <see cref="NotifyIcon"/>'s own STA thread
-    /// </remarks>
     public event Action<NotifyIconInteractedEventArgs>? Interacted;
 
     /// <summary>
-    /// Replaces the displayed icon
+    /// Changes the image of the icon
     /// </summary>
     /// <remarks>
-    /// The icon is loaded on the calling thread, so loading errors are thrown here. The same <paramref name="source"/> can be applied any number of times
+    /// The image is loaded on the calling thread, so loading errors are thrown here
     /// </remarks>
-    /// <param name="source">The source of the new icon</param>
+    /// <param name="source">The new image</param>
     /// <exception cref="ObjectDisposedException"></exception>
     public void SetIcon(IconSource source)
     {
@@ -108,12 +96,12 @@ public sealed partial class NotifyIcon : IDisposable
     }
 
     /// <summary>
-    /// Sets the <see cref="ToolTip"/> for this <see cref="NotifyIcon"/> instance
+    /// Sets the <see cref="ToolTip"/>
     /// </summary>
     /// <remarks>
-    /// <paramref name="toolTip"/> is truncated to <see cref="MaxToolTipLength"/> characters
+    /// Without a tooltip Windows raises <see cref="IconInteractionType.PopupOpen"/> and <see cref="IconInteractionType.PopupClose"/>, so a custom one can be shown
     /// </remarks>
-    /// <param name="toolTip">The text to set as <see cref="ToolTip"/>, or <see langword="null"/> to show no tooltip</param>
+    /// <param name="toolTip">The text, truncated to <see cref="MaxToolTipLength"/> characters, or <see langword="null"/> for no tooltip</param>
     /// <exception cref="ObjectDisposedException"></exception>
     public void SetToolTip(string? toolTip)
     {
@@ -127,13 +115,13 @@ public sealed partial class NotifyIcon : IDisposable
     }
 
     /// <summary>
-    /// Hides this <see cref="NotifyIcon"/> instance
+    /// Hides the icon
     /// </summary>
     /// <exception cref="ObjectDisposedException"></exception>
     public void Hide() => SetVisibility(false);
 
     /// <summary>
-    /// Shows this <see cref="NotifyIcon"/> instance
+    /// Shows the icon
     /// </summary>
     /// <exception cref="ObjectDisposedException"></exception>
     public void Show() => SetVisibility(true);
@@ -142,9 +130,9 @@ public sealed partial class NotifyIcon : IDisposable
     /// Shows a balloon notification
     /// </summary>
     /// <remarks>
-    /// A balloon that was not shown yet is replaced by the newer one
+    /// Replaces a balloon that wasn't shown yet
     /// </remarks>
-    /// <param name="balloon">The balloon notification to show</param>
+    /// <param name="balloon">The balloon to show</param>
     /// <exception cref="ObjectDisposedException"></exception>
     public void ShowBalloon(BalloonNotification balloon)
     {
@@ -155,7 +143,36 @@ public sealed partial class NotifyIcon : IDisposable
     }
 
     /// <summary>
-    /// Waits until this <see cref="NotifyIcon"/> has stopped and its thread has released everything
+    /// Gets the screen rectangle of the icon
+    /// </summary>
+    /// <remarks>
+    /// Fails while the icon is hidden or in the closed overflow area, or if the taskbar isn't running.<br/>
+    /// In physical pixels on a per-monitor DPI aware thread, like the icon thread
+    /// </remarks>
+    /// <param name="bounds">The rectangle if this returns <see langword="true"/></param>
+    /// <returns>Whether the rectangle could be read</returns>
+    public bool TryGetBounds(out IconBounds bounds)
+    {
+        bounds = default;
+        return !Volatile.Read(ref disposed) && isVisible && TryGetBoundsCore(out bounds);
+    }
+
+    /// <summary>
+    /// Gives the keyboard focus back to the icon
+    /// </summary>
+    /// <remarks>
+    /// Call this after closing a menu or window that was opened with the keyboard, so the user can continue in the notification area. Does nothing after the icon stopped
+    /// </remarks>
+    public void ReturnFocus()
+    {
+        if (Volatile.Read(ref disposed) || hWnd == nint.Zero) return;
+
+        var data = CreateData(0);
+        PInvoke.Shell_NotifyIcon(PInvoke.NIM_SETFOCUS, ref data);
+    }
+
+    /// <summary>
+    /// Waits until the icon has stopped and released everything
     /// </summary>
     /// <param name="cancellationToken">Stops waiting</param>
     /// <exception cref="OperationCanceledException"></exception>
@@ -174,11 +191,11 @@ public sealed partial class NotifyIcon : IDisposable
     }
 
     /// <summary>
-    /// Blocks until this <see cref="NotifyIcon"/> has stopped and its thread has released everything
+    /// Blocks until the icon has stopped and released everything
     /// </summary>
     /// <param name="cancellationToken">Stops waiting</param>
     /// <exception cref="OperationCanceledException"></exception>
-    /// <exception cref="InvalidOperationException"></exception>
+    /// <exception cref="InvalidOperationException">Called on the icon thread</exception>
     public void WaitForCompletion(CancellationToken cancellationToken = default)
     {
         if (IsOnIconThread) throw new InvalidOperationException("Can't wait for the icon on its own thread");
@@ -187,11 +204,10 @@ public sealed partial class NotifyIcon : IDisposable
     }
 
     /// <summary>
-    /// Removes the icon immediately, its thread releases the remaining resources in the background
+    /// Removes the icon at once, its thread releases the rest in the background
     /// </summary>
     /// <remarks>
-    /// This never waits for the icon thread, so it can be called from any thread, including from callbacks of this icon.<br/>
-    /// Use <see cref="WaitForCompletionAsync(CancellationToken)"/> to wait until everything is released
+    /// Never waits, so it can be called from any thread, also from callbacks. Use <see cref="WaitForCompletionAsync(CancellationToken)"/> to wait until everything is released
     /// </remarks>
     public void Dispose()
     {

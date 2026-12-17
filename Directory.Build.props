@@ -1,0 +1,35 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <IsDotTrayLibrary>false</IsDotTrayLibrary>
+    <IsDotTrayLibrary Condition="!$(MSBuildProjectName.EndsWith('Tests'))">true</IsDotTrayLibrary>
+  </PropertyGroup>
+	
+  <PropertyGroup Condition="'$(IsDotTrayLibrary)' == 'true'">
+    <Version>4.0.0</Version>
+
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+
+    <Authors>BlyZe</Authors>
+    <PackageProjectUrl>https://github.com/BlyZeDev/DotTray</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/BlyZeDev/DotTray</RepositoryUrl>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+
+    <EnablePackageValidation>true</EnablePackageValidation>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsDotTrayLibrary)' == 'true'">
+    <None Include="$(MSBuildThisFileDirectory)icon.png" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+
+</Project>

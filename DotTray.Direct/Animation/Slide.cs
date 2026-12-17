@@ -3,12 +3,12 @@
 using DotTray.Direct.Primitives;
 
 /// <summary>
-/// Slides the window out of what it is anchored to when it opens and back when it closes, in the direction of <see cref="PopupAnimationContext.Direction"/>
+/// Slides the window out of its anchor when it opens and back when it closes, see <see cref="PopupAnimationContext.Direction"/>
 /// </summary>
 public sealed class Slide : IAnimation
 {
     /// <summary>
-    /// The duration of this animation
+    /// The duration
     /// </summary>
     public required TimeSpan Duration
     {
@@ -21,16 +21,13 @@ public sealed class Slide : IAnimation
     }
 
     /// <summary>
-    /// The easing this animation uses
+    /// The easing
     /// </summary>
     public required Easing Easing { get; init; }
 
     /// <summary>
-    /// The distance in DIPs, or <see langword="null"/> for the full size of the menu in the direction it slides
+    /// The distance in DIPs, or <see langword="null"/> for the size of the menu in the direction it slides
     /// </summary>
-    /// <remarks>
-    /// Default value is <see langword="null"/>
-    /// </remarks>
     public float? Distance
     {
         get;
@@ -42,11 +39,8 @@ public sealed class Slide : IAnimation
     } = null;
 
     /// <summary>
-    /// <see langword="true"/> to hide the part of the window that is still behind the edge facing the anchor, like native sliding menus, otherwise <see langword="false"/>
+    /// Whether the part of the window behind the edge facing the anchor is hidden, like in native menus, <see langword="true"/> by default
     /// </summary>
-    /// <remarks>
-    /// Default value is <see langword="true"/>
-    /// </remarks>
     public bool Reveal { get; init; } = true;
 
     /// <inheritdoc/>

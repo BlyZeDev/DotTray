@@ -5,22 +5,20 @@ using DotTray.Direct.Interaction;
 using DotTray.Direct.Primitives;
 
 /// <summary>
-/// Represents a popup menu item that is part of a <see cref="RadioItemGroup"/> where only one item can be selected
+/// A menu item of a <see cref="RadioItemGroup"/>, of which only one is checked
 /// </summary>
 /// <remarks>
-/// Interacting with an unselected item selects it and unchecks the previously selected item of the same <see cref="Group"/>.<br/>
-/// Interacting with the selected item does nothing, use <see cref="RadioItemGroup.ClearSelection"/> to clear the selection in code
+/// Activating an unchecked item checks it and unchecks the others of the <see cref="Group"/>. Activating the checked item does nothing, use <see cref="RadioItemGroup.ClearSelection"/> to uncheck it
 /// </remarks>
 public class RadioItem : CheckItem
 {
-    private const float HoleRatio = 0.4f;
+    private const float DotRatio = 0.6f;
 
     /// <summary>
-    /// The group this instance belongs to, or <see langword="null"/> if it is not part of any group
+    /// The group, or <see langword="null"/> for none
     /// </summary>
     /// <remarks>
-    /// Setting this removes the item from its previous group.<br/>
-    /// If the item is already checked when it joins a group, it becomes the selected item of that group
+    /// Setting it removes the item from its previous group. A checked item becomes the selected item of the new group
     /// </remarks>
     public RadioItemGroup? Group
     {
@@ -39,7 +37,7 @@ public class RadioItem : CheckItem
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Setting this to <see langword="true"/> unchecks every other item of the <see cref="Group"/>
+    /// Checking the item unchecks the others of the <see cref="Group"/>
     /// </remarks>
     public override bool IsChecked
     {
@@ -58,7 +56,7 @@ public class RadioItem : CheckItem
     }
 
     /// <summary>
-    /// Default configuration for <see cref="RadioItem"/>
+    /// Creates an unchecked item without a group
     /// </summary>
     public RadioItem() { }
 
@@ -66,42 +64,20 @@ public class RadioItem : CheckItem
     protected override bool ShouldToggle(ItemInteraction interaction) => !IsChecked && base.ShouldToggle(interaction);
 
     /// <summary>
-    /// Draws the indicator that is shown while this instance is checked, which is a thick circle around an empty center by default
+    /// Draws the indicator of a checked item, a dot by default
     /// </summary>
-    /// <param name="context">Context for drawing this instance</param>
-    /// <param name="box">The bounds of the indicator, the circle is centered inside</param>
+    /// <param name="context">The drawing context</param>
+    /// <param name="box">The bounds of the indicator</param>
     protected override void DrawCheckedIndicator(DrawingContext context, RectF box)
     {
-        var diameter = MathF.Min(box.Width, box.Height);
-        var stroke = context.GetFontMetrics(TextInfo).StrokeThicknessOrEstimate;
+        var diameter = MathF.Min(box.Width, box.Height) * DotRatio;
 
-        DrawCircle(context, box, MathF.Max(stroke, diameter * (1f - HoleRatio) / 2f));
+        context.FillEllipse(new RectF(
+            box.X + (box.Width - diameter) / 2f,
+            box.Y + (box.Height - diameter) / 2f,
+            diameter,
+            diameter), GetCurrentForeground(context.Style));
     }
-
-    /// <summary>
-    /// Draws the indicator that is shown while this instance is not checked, which is a thin circle outline by default
-    /// </summary>
-    /// <remarks>
-    /// The outline has the stroke weight of the font
-    /// </remarks>
-    /// <param name="context">Context for drawing this instance</param>
-    /// <param name="box">The bounds of the indicator, the circle is centered inside</param>
-    protected override void DrawUncheckedIndicator(DrawingContext context, RectF box)
-        => DrawCircle(context, box, context.GetFontMetrics(TextInfo).StrokeThicknessOrEstimate);
 
     internal void ApplyChecked(bool value) => base.IsChecked = value;
-
-    private void DrawCircle(DrawingContext context, RectF box, float requestedThickness)
-    {
-        var diameter = MathF.Min(box.Width, box.Height);
-
-        var thickness = MathF.Min(requestedThickness, diameter / 2f);
-        var inset = thickness / 2f;
-
-        context.DrawEllipse(new RectF(
-            box.X + (box.Width - diameter) / 2f + inset,
-            box.Y + (box.Height - diameter) / 2f + inset,
-            diameter - thickness,
-            diameter - thickness), CurrentForeground, thickness);
-    }
 }

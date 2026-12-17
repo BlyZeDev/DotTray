@@ -3,12 +3,11 @@
 using DotTray.Direct.Primitives;
 
 /// <summary>
-/// Describes the popup window an <see cref="IAnimation"/> is applied to and holds the values it can animate
+/// The popup window an <see cref="IAnimation"/> is applied to, with the values it can animate
 /// </summary>
 /// <remarks>
-/// All positions and sizes are in DIPs, relative to the top left corner of the menu (the shadow is outside of it).<br/>
-/// The animated values are relative to the final state of the window: an offset of zero and a scale of one is where the window really is.
-/// After a show animation every value goes back to its default, so a track only has to describe the way there
+/// Positions and sizes are in DIPs, relative to the top left corner of the menu without its shadow.<br/>
+/// The values are relative to where the window really is: an offset of 0 and a scale of 1 is the final state. After opening, every value goes back to its default, so a track only has to describe the way there
 /// </remarks>
 public sealed class PopupAnimationContext
 {
@@ -50,7 +49,7 @@ public sealed class PopupAnimationContext
     public PopupAnimationPhase Phase { get; }
 
     /// <summary>
-    /// <see langword="true"/> if the window is a submenu, otherwise <see langword="false"/>
+    /// Whether the window is a submenu
     /// </summary>
     public bool IsSubmenu { get; }
 
@@ -60,7 +59,7 @@ public sealed class PopupAnimationContext
     public Dim Size { get; }
 
     /// <summary>
-    /// The direction the menu extends to from what it is anchored to
+    /// The direction the menu extends from its anchor
     /// </summary>
     /// <remarks>
     /// <see cref="Direction.Up"/> or <see cref="Direction.Down"/> for the root menu, <see cref="Direction.Left"/> or <see cref="Direction.Right"/> for a submenu
@@ -68,64 +67,64 @@ public sealed class PopupAnimationContext
     public Direction Direction { get; }
 
     /// <summary>
-    /// The point of the menu closest to what it is anchored to, the mouse position for the root menu and the item for a submenu
+    /// The point of the menu closest to its anchor, which is the mouse position for the root menu and the item for a submenu
     /// </summary>
     public PosF AnchorPoint { get; }
 
     /// <summary>
-    /// The opacity of the window, <c>1</c> by default
+    /// The opacity, 1 by default
     /// </summary>
     public AnimationTrack Opacity { get; } = new AnimationTrack();
 
     /// <summary>
-    /// The horizontal offset of the window, <c>0</c> by default
+    /// The horizontal offset, 0 by default
     /// </summary>
     public AnimationTrack OffsetX { get; } = new AnimationTrack();
 
     /// <summary>
-    /// The vertical offset of the window, <c>0</c> by default
+    /// The vertical offset, 0 by default
     /// </summary>
     public AnimationTrack OffsetY { get; } = new AnimationTrack();
 
     /// <summary>
-    /// The horizontal scale of the window around <see cref="ScaleOrigin"/>, <c>1</c> by default
+    /// The horizontal scale around <see cref="ScaleOrigin"/>, 1 by default
     /// </summary>
     public AnimationTrack ScaleX { get; } = new AnimationTrack();
 
     /// <summary>
-    /// The vertical scale of the window around <see cref="ScaleOrigin"/>, <c>1</c> by default
+    /// The vertical scale around <see cref="ScaleOrigin"/>, 1 by default
     /// </summary>
     public AnimationTrack ScaleY { get; } = new AnimationTrack();
 
     /// <summary>
-    /// The left edge of the visible area. Without an animation that side is not clipped
+    /// The left edge of the visible area, not clipped by default
     /// </summary>
     /// <remarks>
-    /// The clip stays in place while the offset moves the window, so a clip together with an offset reveals the window like a native sliding menu
+    /// The clip doesn't move with the offset, so both together reveal the window like a native sliding menu
     /// </remarks>
     public AnimationTrack ClipLeft { get; } = new AnimationTrack();
 
     /// <summary>
-    /// The top edge of the visible area. Without an animation that side is not clipped
+    /// The top edge of the visible area, not clipped by default
     /// </summary>
     /// <remarks>
-    /// The clip stays in place while the offset moves the window, so a clip together with an offset reveals the window like a native sliding menu
+    /// The clip doesn't move with the offset, so both together reveal the window like a native sliding menu
     /// </remarks>
     public AnimationTrack ClipTop { get; } = new AnimationTrack();
 
     /// <summary>
-    /// The right edge of the visible area. Without an animation that side is not clipped
+    /// The right edge of the visible area, not clipped by default
     /// </summary>
     /// <remarks>
-    /// The clip stays in place while the offset moves the window, so a clip together with an offset reveals the window like a native sliding menu
+    /// The clip doesn't move with the offset, so both together reveal the window like a native sliding menu
     /// </remarks>
     public AnimationTrack ClipRight { get; } = new AnimationTrack();
 
     /// <summary>
-    /// The bottom edge of the visible area. Without an animation that side is not clipped
+    /// The bottom edge of the visible area, not clipped by default
     /// </summary>
     /// <remarks>
-    /// The clip stays in place while the offset moves the window, so a clip together with an offset reveals the window like a native sliding menu
+    /// The clip doesn't move with the offset, so both together reveal the window like a native sliding menu
     /// </remarks>
     public AnimationTrack ClipBottom { get; } = new AnimationTrack();
 

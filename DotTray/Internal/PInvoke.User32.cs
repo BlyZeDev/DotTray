@@ -30,10 +30,6 @@ internal static partial class PInvoke
     [LibraryImport(User32, EntryPoint = "RegisterClassW", SetLastError = true)]
     public static partial ushort RegisterClass(ref WNDCLASS lpwc);
 
-    [LibraryImport(User32, EntryPoint = "UnregisterClassW", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static partial bool UnregisterClass(nint lpClassName, nint hInstance);
-
     [LibraryImport(User32, EntryPoint = "CreateWindowExW", SetLastError = true)]
     public static partial nint CreateWindowEx(
         uint dwExStyle, nint lpClassName, nint lpWindowName,
@@ -87,6 +83,9 @@ internal static partial class PInvoke
     public static partial bool AppendMenu(nint hMenu, uint Flags, nuint uIDNewItem, string? lpNewItem);
 
     [LibraryImport(User32, SetLastError = true)]
+    public static partial int TrackPopupMenuEx(nint hMenu, uint uFlags, int x, int y, nint hWnd, ref TPMPARAMS lptpm);
+
+    [LibraryImport(User32, SetLastError = true)]
     public static partial int TrackPopupMenuEx(nint hMenu, uint uFlags, int x, int y, nint hWnd, nint lptpm);
 
     [LibraryImport(User32, SetLastError = true)]
@@ -103,4 +102,17 @@ internal static partial class PInvoke
 
     [LibraryImport(User32, SetLastError = true)]
     public static partial nint GetForegroundWindow();
+
+    [LibraryImport(User32, EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    public static partial nint SetWindowLongPtr(nint hWnd, int nIndex, nint dwNewLong);
+
+    [LibraryImport(User32, EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
+    public static partial nint GetWindowLongPtr(nint hWnd, int nIndex);
+
+    [LibraryImport(User32, SetLastError = true)]
+    public static partial nint MonitorFromRect(ref RECT lprc, uint dwFlags);
+
+    [LibraryImport(User32, EntryPoint = "GetMonitorInfoW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetMonitorInfo(nint hMonitor, ref MONITORINFO lpmi);
 }

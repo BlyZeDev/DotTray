@@ -6,20 +6,20 @@ using DotTray.Items;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 
 /// <summary>
-/// The default Win32 popup behaviour
+/// Shows a native Win32 menu for the icon
 /// </summary>
 public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
 {
     private const uint WM_MENUREFRESH = PInvoke.WM_APP + 10;
 
-    private static readonly PInvoke.WndProc HelperWndProc = HelperWndProcFunc;
     private static readonly Lock HelperClassLock = new Lock();
     private static nint helperClassName;
-    private static int appModeInitialized;
+    private static bool appModeInitialized;
 
     private nint helperHWnd;
     private bool isOpen;
@@ -28,20 +28,20 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
     private volatile bool disposed;
 
     /// <summary>
-    /// The menu items of this handler
+    /// The items of the menu
     /// </summary>
     /// <remarks>
-    /// The collection can be changed from any thread, an open menu is rebuilt with the new items
+    /// Can be changed from any thread, an open menu is rebuilt
     /// </remarks>
     public MenuItemCollection Items { get; }
 
     /// <summary>
-    /// <see langword="true"/> if the menu of this handler is currently open, otherwise <see langword="false"/>
+    /// Whether the menu is open
     /// </summary>
     public bool IsOpen => Volatile.Read(ref isOpen);
 
     /// <summary>
-    /// Initializes the handler with an empty <see cref="Items"/> collection
+    /// Creates a handler with an empty menu
     /// </summary>
     public DefaultPopupMenuHandler()
     {
@@ -51,22 +51,22 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Called for a left click or keyboard selection of the icon. By default this opens the menu
+    /// Opens the menu by default
     /// </remarks>
     protected override void Show(NotifyIcon owner, MousePosition mousePosition) => OpenMenu(owner, mousePosition);
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Called for a right click or the context menu key. By default this opens the menu
+    /// Opens the menu by default
     /// </remarks>
     protected override void ShowContext(NotifyIcon owner, MousePosition mousePosition) => OpenMenu(owner, mousePosition);
 
     /// <summary>
-    /// Opens the menu at <paramref name="mousePosition"/> and returns when it is closed
+    /// Opens the menu and blocks until it is closed
     /// </summary>
-    /// <param name="owner">The <see cref="NotifyIcon"/> that owns the menu</param>
-    /// <param name="mousePosition">The screen position to open the menu at</param>
-    /// <exception cref="InvalidOperationException"></exception>
+    /// <param name="owner">The icon that owns the menu</param>
+    /// <param name="mousePosition">The screen position of the menu</param>
+    /// <exception cref="InvalidOperationException">Not called on the icon thread</exception>
     protected void OpenMenu(NotifyIcon owner, MousePosition mousePosition)
     {
         if (!owner.IsOnIconThread) throw new InvalidOperationException("The menu can only be opened on the thread of its notify icon, eg. inside Show or ShowContext");
@@ -103,7 +103,7 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
     /// Closes the open menu
     /// </summary>
     /// <remarks>
-    /// This can be called from any thread and returns immediately
+    /// Can be called from any thread and returns right away
     /// </remarks>
     public void CloseMenu()
     {
@@ -115,7 +115,7 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
     }
 
     /// <summary>
-    /// Closes the open menu and stops listening to changes of <see cref="Items"/>
+    /// Closes the open menu and stops watching <see cref="Items"/>
     /// </summary>
     public void Dispose()
     {
@@ -124,9 +124,9 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
     }
 
     /// <summary>
-    /// Releases the resources of this instance
+    /// Releases the resources of this handler
     /// </summary>
-    /// <param name="disposing"><see langword="true"/> if called from <see cref="Dispose()"/></param>
+    /// <param name="disposing">Whether this is called from <see cref="Dispose()"/></param>
     protected virtual void Dispose(bool disposing)
     {
         if (disposed) return;
@@ -156,7 +156,7 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
             var ownerHWnd = owner.NativeWindowHandle;
             if (ownerHWnd == nint.Zero) return;
 
-            var clicked = TrackMenu(ownerHWnd, mousePosition);
+            var clicked = TrackMenu(owner, ownerHWnd, mousePosition);
             if (clicked is not null)
             {
                 if (clicked is CheckItem check) check.IsChecked = !check.IsChecked;
@@ -171,10 +171,18 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
             if (requestedClose) break;
         }
 
-        if (!requestedClose && PInvoke.GetForegroundWindow() == owner.NativeWindowHandle) owner.ReturnFocusToNotificationArea();
+        if (!requestedClose && PInvoke.GetForegroundWindow() == owner.NativeWindowHandle) owner.ReturnFocus();
     }
 
-    private MenuItemBase? TrackMenu(nint ownerHWnd, MousePosition mousePosition)
+    private void DiscardPendingRefreshes()
+    {
+        var helper = Volatile.Read(ref helperHWnd);
+        if (helper == nint.Zero) return;
+
+        while (PInvoke.PeekMessage(out _, helper, WM_MENUREFRESH, WM_MENUREFRESH, PInvoke.PM_REMOVE)) { }
+    }
+
+    private MenuItemBase? TrackMenu(NotifyIcon owner, nint ownerHWnd, MousePosition mousePosition)
     {
         var itemsById = new Dictionary<nuint, MenuItemBase>();
 
@@ -187,15 +195,29 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
             ApplyMenuTheme(ownerHWnd);
             PInvoke.SetForegroundWindow(ownerHWnd);
 
-            var horizontal = PInvoke.GetSystemMetrics(PInvoke.SM_MENUDROPALIGNMENT) != 0 ? PInvoke.TPM_RIGHTALIGN : PInvoke.TPM_LEFTALIGN;
+            var flags = PInvoke.TPM_BOTTOMALIGN | PInvoke.TPM_RIGHTBUTTON | PInvoke.TPM_RETURNCMD | PInvoke.TPM_NONOTIFY;
+            flags |= PInvoke.GetSystemMetrics(PInvoke.SM_MENUDROPALIGNMENT) != 0 ? PInvoke.TPM_RIGHTALIGN : PInvoke.TPM_LEFTALIGN;
 
-            var result = PInvoke.TrackPopupMenuEx(
-                hMenu,
-                horizontal | PInvoke.TPM_BOTTOMALIGN | PInvoke.TPM_RIGHTBUTTON | PInvoke.TPM_RETURNCMD | PInvoke.TPM_NONOTIFY,
-                mousePosition.X,
-                mousePosition.Y,
-                ownerHWnd,
-                nint.Zero);
+            int result;
+            if (owner.TryGetBounds(out var bounds))
+            {
+                if (IsOnHorizontalTaskbar(bounds)) flags |= PInvoke.TPM_VERTICAL;
+
+                var parameters = new TPMPARAMS
+                {
+                    cbSize = (uint)Unsafe.SizeOf<TPMPARAMS>(),
+                    rcExclude = new RECT
+                    {
+                        Left = bounds.Left,
+                        Top = bounds.Top,
+                        Right = bounds.Right,
+                        Bottom = bounds.Bottom
+                    }
+                };
+
+                result = PInvoke.TrackPopupMenuEx(hMenu, flags, mousePosition.X, mousePosition.Y, ownerHWnd, ref parameters);
+            }
+            else result = PInvoke.TrackPopupMenuEx(hMenu, flags, mousePosition.X, mousePosition.Y, ownerHWnd, nint.Zero);
 
             PInvoke.PostMessage(ownerHWnd, PInvoke.WM_NULL, nint.Zero, nint.Zero);
 
@@ -253,7 +275,27 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
         PInvoke.AppendMenu(hMenu, flags, id, item.Text);
     }
 
-    private static nint HelperWndProcFunc(nint hWnd, uint msg, nint wParam, nint lParam)
+    private static bool IsOnHorizontalTaskbar(IconBounds bounds)
+    {
+        var rect = new RECT
+        {
+            Left = bounds.Left,
+            Top = bounds.Top,
+            Right = bounds.Right,
+            Bottom = bounds.Bottom
+        };
+
+        var info = new MONITORINFO
+        {
+            cbSize = (uint)Unsafe.SizeOf<MONITORINFO>()
+        };
+
+        return !PInvoke.GetMonitorInfo(PInvoke.MonitorFromRect(ref rect, PInvoke.MONITOR_DEFAULTTONEAREST), ref info)
+            || bounds.Top >= info.rcWork.Bottom || bounds.Bottom <= info.rcWork.Top;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static nint HelperWndProc(nint hWnd, uint msg, nint wParam, nint lParam)
     {
         if (msg == WM_MENUREFRESH)
         {
@@ -264,7 +306,7 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
         return PInvoke.DefWindowProc(hWnd, msg, wParam, lParam);
     }
 
-    private static nint EnsureHelperClass()
+    private static unsafe nint EnsureHelperClass()
     {
         lock (HelperClassLock)
         {
@@ -274,7 +316,7 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
 
             var wndClass = new WNDCLASS
             {
-                lpfnWndProc = Marshal.GetFunctionPointerForDelegate(HelperWndProc),
+                lpfnWndProc = (nint)(delegate* unmanaged[Stdcall]<nint, uint, nint, nint, nint>)&HelperWndProc,
                 hInstance = NativeLibrary.GetMainProgramHandle(),
                 lpszClassName = name
             };
@@ -294,21 +336,13 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
         }
     }
 
-    private void DiscardPendingRefreshes()
-    {
-        var helper = Volatile.Read(ref helperHWnd);
-        if (helper == nint.Zero) return;
-
-        while (PInvoke.PeekMessage(out _, helper, WM_MENUREFRESH, WM_MENUREFRESH, PInvoke.PM_REMOVE)) { }
-    }
-
     private static void ApplyMenuTheme(nint ownerHWnd)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, PInvoke.Windows10Build1809)) return;
 
         try
         {
-            if (Interlocked.Exchange(ref appModeInitialized, 1) == 0) AllowDarkModeForApp();
+            if (!Interlocked.Exchange(ref appModeInitialized, true)) AllowDarkModeForApp();
 
             PInvoke.RefreshImmersiveColorPolicyState();
 

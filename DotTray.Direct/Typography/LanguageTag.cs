@@ -3,31 +3,31 @@
 using System.Globalization;
 
 /// <summary>
-/// Represents a validated BCP47 language tag
+/// A valid BCP 47 language tag
 /// </summary>
 public readonly record struct LanguageTag
 {
     /// <summary>
-    /// The validated BCP47 language tag value, eg. en-US
+    /// The tag, eg. <c>en-US</c>
     /// </summary>
     public readonly string Value { get; }
 
     /// <summary>
-    /// Initializes a new <see cref="LanguageTag"/> using <see cref="CultureInfo.CurrentUICulture"/>
+    /// Creates the tag of <see cref="CultureInfo.CurrentUICulture"/>
     /// </summary>
     public LanguageTag() : this(CultureInfo.CurrentUICulture) { }
 
     /// <summary>
-    /// Initializes a new <see cref="LanguageTag"/>
+    /// Creates a tag
     /// </summary>
-    /// <param name="tag">The name of the culture in BCP47</param>
-    /// <exception cref="ArgumentException"></exception>
+    /// <param name="tag">A BCP 47 language tag</param>
+    /// <exception cref="ArgumentException"><paramref name="tag"/> is empty or not supported</exception>
     public LanguageTag(string tag) : this(FromTag(tag)) { }
 
     /// <summary>
-    /// Initializes a new <see cref="LanguageTag"/>
+    /// Creates the tag of a culture
     /// </summary>
-    /// <param name="info">The culture info to create the tag from</param>
+    /// <param name="info">The culture</param>
     public LanguageTag(CultureInfo info) => Value = info.Name;
 
     /// <inheritdoc/>

@@ -90,7 +90,6 @@ internal static partial class PInvoke
     public const uint SPI_GETMENUFADE = 0x1012;
     public const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
 
-    public static readonly nint HWND_MESSAGE = -3;
     public static readonly nint IDC_ARROW = 32512;
     public static readonly nint DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4;
 

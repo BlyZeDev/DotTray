@@ -1,7 +1,7 @@
 ﻿namespace DotTray.Direct.Interaction;
 
 /// <summary>
-/// What moved the focus of a menu to an item
+/// What moved the focus to an item
 /// </summary>
 public enum FocusSource
 {

@@ -5,26 +5,23 @@ using DotTray.Internal.Models;
 using System;
 
 /// <summary>
-/// Represents a balloon message that can be shown using <see cref="NotifyIcon.ShowBalloon(BalloonNotification)"/>
+/// A balloon notification, shown with <see cref="NotifyIcon.ShowBalloon(BalloonNotification)"/>
 /// </summary>
 public sealed record BalloonNotification
 {
     /// <summary>
-    /// The maximum length of <see cref="Title"/>, longer texts are truncated
+    /// The maximum length of <see cref="Title"/>
     /// </summary>
     public const int MaxTitleLength = NOTIFYICONDATA.SZINFOTITLE_LENGTH - 1;
 
     /// <summary>
-    /// The maximum length of <see cref="Message"/>, longer texts are truncated
+    /// The maximum length of <see cref="Message"/>
     /// </summary>
     public const int MaxMessageLength = NOTIFYICONDATA.SZINFO_LENGTH - 1;
 
     /// <summary>
-    /// The title of the notification
+    /// The title, truncated to <see cref="MaxTitleLength"/> characters
     /// </summary>
-    /// <remarks>
-    /// This is truncated to <see cref="MaxTitleLength"/> characters
-    /// </remarks>
     public required string Title
     {
         get;
@@ -32,12 +29,9 @@ public sealed record BalloonNotification
     }
 
     /// <summary>
-    /// The message of the notification
+    /// The message, truncated to <see cref="MaxMessageLength"/> characters
     /// </summary>
-    /// <remarks>
-    /// This is truncated to <see cref="MaxMessageLength"/> characters. It must not be empty, because Windows treats an empty message as "remove the balloon"
-    /// </remarks>
-    /// <exception cref="ArgumentException"></exception>
+    /// <exception cref="ArgumentException">The message is empty</exception>
     public required string Message
     {
         get;
@@ -49,11 +43,8 @@ public sealed record BalloonNotification
     }
 
     /// <summary>
-    /// The icon of the notification
+    /// The icon next to the title, <see cref="BalloonNotificationIcon.None"/> by default
     /// </summary>
-    /// <remarks>
-    /// The default is <see cref="BalloonNotificationIcon.None"/>
-    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"></exception>
     public BalloonNotificationIcon Icon
     {
@@ -62,26 +53,17 @@ public sealed record BalloonNotification
     } = BalloonNotificationIcon.None;
 
     /// <summary>
-    /// <see langword="true"/> if no sound should be played, otherwise <see langword="false"/>
+    /// Whether no sound is played
     /// </summary>
-    /// <remarks>
-    /// The default is <see langword="false"/>
-    /// </remarks>
     public bool NoSound { get; init; } = false;
 
     /// <summary>
-    /// <see langword="true"/> if the notification should not be shown while the user is in quiet time, otherwise <see langword="false"/>
+    /// Whether the balloon is not shown while the user is in quiet time
     /// </summary>
-    /// <remarks>
-    /// The default is <see langword="false"/>
-    /// </remarks>
     public bool RespectQuietTime { get; init; } = false;
 
     /// <summary>
-    /// <see langword="true"/> if the notification should be discarded when it can't be shown immediately, otherwise <see langword="false"/>
+    /// Whether the balloon is discarded if it can't be shown right away
     /// </summary>
-    /// <remarks>
-    /// The default is <see langword="false"/>
-    /// </remarks>
     public bool Realtime { get; init; } = false;
 }

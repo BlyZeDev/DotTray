@@ -3,7 +3,7 @@
 using System.Collections;
 
 /// <summary>
-/// Represents a collection of menu items
+/// The items of a menu
 /// </summary>
 public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
 {
@@ -24,7 +24,7 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
     }
 
     /// <summary>
-    /// Returns <see langword="true"/> if the collection is empty, otherwise <see langword="false"/>
+    /// Whether the collection is empty
     /// </summary>
     public bool IsEmpty
     {
@@ -38,6 +38,8 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
     }
 
     internal event Action? Updated;
+
+    internal event Action? Invalidated;
 
     internal MenuItemCollection(PopupMenu owner)
     {
@@ -59,19 +61,19 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
     }
 
     /// <summary>
-    /// Gets the item at the specified index cast to the specified type
+    /// Gets the item at <paramref name="index"/> as <typeparamref name="TItem"/>
     /// </summary>
-    /// <typeparam name="TItem">The type at the specific index</typeparam>
-    /// <param name="index">The zero-based index of the element to get</param>
-    /// <returns>Anything that derives from <see cref="MenuItemBase"/></returns>
+    /// <typeparam name="TItem">The type of the item</typeparam>
+    /// <param name="index">The index</param>
+    /// <returns>The item</returns>
     /// <exception cref="InvalidCastException"></exception>
     public TItem GetAs<TItem>(int index) where TItem : MenuItemBase => (TItem)this[index];
 
     /// <summary>
-    /// Searches for the specified item and returns the zero-based index of the first occurrence within the entire collection
+    /// The index of <paramref name="item"/>, or -1 if it is not in the collection
     /// </summary>
-    /// <param name="item">The item to look for</param>
-    /// <returns><see cref="int"/></returns>
+    /// <param name="item">The item</param>
+    /// <returns>The index</returns>
     public int IndexOf(MenuItemBase item)
     {
         lock (_syncRoot)
@@ -81,11 +83,11 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
     }
 
     /// <summary>
-    /// Adds a new item to the collection
+    /// Creates an item and adds it to the end
     /// </summary>
     /// <typeparam name="TItem">The type of the item</typeparam>
-    /// <param name="configuration">The configuration of the item</param>
-    /// <returns>The created item</returns>
+    /// <param name="configuration">Configures the item</param>
+    /// <returns>The new item</returns>
     public TItem Add<TItem>(Action<TItem>? configuration = null) where TItem : MenuItemBase, new()
     {
         var item = new TItem();
@@ -95,12 +97,12 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
     }
 
     /// <summary>
-    /// Inserts an element into the collection at the specified index
+    /// Creates an item and inserts it at <paramref name="index"/>
     /// </summary>
     /// <typeparam name="TItem">The type of the item</typeparam>
-    /// <param name="index">The zero-based index of the position to insert the item into</param>
-    /// <param name="configuration">The configuration of the item</param>
-    /// <returns>The created item</returns>
+    /// <param name="index">The index</param>
+    /// <param name="configuration">Configures the item</param>
+    /// <returns>The new item</returns>
     public TItem Insert<TItem>(int index, Action<TItem>? configuration = null) where TItem : MenuItemBase, new()
     {
         var item = new TItem();
@@ -110,10 +112,11 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
     }
 
     /// <summary>
-    /// Moves the element at <paramref name="fromIndex"/> to <paramref name="toIndex"/>
+    /// Moves the item at <paramref name="fromIndex"/> to <paramref name="toIndex"/>
     /// </summary>
-    /// <param name="fromIndex">The index of the item to move</param>
-    /// <param name="toIndex">The index to move the item to</param>
+    /// <param name="fromIndex">The current index of the item</param>
+    /// <param name="toIndex">The new index of the item</param>
+    /// <exception cref="ArgumentOutOfRangeException"></exception>
     public void Move(int fromIndex, int toIndex)
     {
         lock (_syncRoot)
@@ -132,10 +135,10 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
     }
 
     /// <summary>
-    /// Removes the specified element from the collection
+    /// Removes <paramref name="item"/>
     /// </summary>
-    /// <param name="item">The item to remove</param>
-    /// <returns><see cref="bool"/></returns>
+    /// <param name="item">The item</param>
+    /// <returns>Whether the item was removed</returns>
     public bool Remove(MenuItemBase item)
     {
         bool removed;
@@ -154,9 +157,9 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
     }
 
     /// <summary>
-    /// Removes the element at the specified index from the collection
+    /// Removes the item at <paramref name="index"/>
     /// </summary>
-    /// <param name="index">The zero-based index of the element to remove</param>
+    /// <param name="index">The index</param>
     public void RemoveAt(int index)
     {
         MenuItemBase item;
@@ -173,10 +176,10 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
     }
 
     /// <summary>
-    /// Removes all elements that match the condition from the collection
+    /// Removes every item that matches <paramref name="predicate"/>
     /// </summary>
-    /// <param name="predicate">The condition to match</param>
-    /// <returns><see cref="int"/></returns>
+    /// <param name="predicate">The condition</param>
+    /// <returns>The number of removed items</returns>
     public int RemoveAll(Predicate<MenuItemBase> predicate)
     {
         List<MenuItemBase> toRemove;
@@ -200,7 +203,7 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
     }
 
     /// <summary>
-    /// Removes all elements from the collection
+    /// Removes all items
     /// </summary>
     public void Clear()
     {
@@ -276,6 +279,7 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
     {
         item.Owner = this;
         item.Updated += OnUpdate;
+        item.Invalidated += OnInvalidate;
 
         if (item is ISubmenuHost host) host.Submenu.AttachToItem(_owner, item);
     }
@@ -283,12 +287,15 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
     private void Detach(MenuItemBase item)
     {
         item.Updated -= OnUpdate;
+        item.Invalidated -= OnInvalidate;
         item.Owner = null;
 
         if (item is ISubmenuHost host) host.Submenu.DetachFromItem();
     }
 
     private void OnUpdate() => Updated?.Invoke();
+
+    private void OnInvalidate() => Invalidated?.Invoke();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 }

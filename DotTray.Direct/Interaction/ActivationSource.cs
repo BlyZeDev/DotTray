@@ -1,7 +1,7 @@
 ﻿namespace DotTray.Direct.Interaction;
 
 /// <summary>
-/// What activated an item with the keyboard
+/// How an item was activated with the keyboard
 /// </summary>
 public enum ActivationSource
 {

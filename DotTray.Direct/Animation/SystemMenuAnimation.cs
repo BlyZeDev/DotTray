@@ -3,10 +3,10 @@
 using DotTray.Direct.Internal;
 
 /// <summary>
-/// Animates like native menus: when the window opens it fades in or slides out, depending on the menu animation setting of Windows. Closing is not animated
+/// Animates like native menus: fades in or slides out depending on the menu animation setting of Windows, closing is not animated
 /// </summary>
 /// <remarks>
-/// The setting is read every time a window opens
+/// The setting is read whenever a window opens
 /// </remarks>
 public sealed class SystemMenuAnimation : IAnimation
 {
@@ -23,7 +23,7 @@ public sealed class SystemMenuAnimation : IAnimation
     };
 
     /// <summary>
-    /// The shared instance of this animation type
+    /// The shared instance
     /// </summary>
     public static readonly SystemMenuAnimation Instance = new SystemMenuAnimation();
 

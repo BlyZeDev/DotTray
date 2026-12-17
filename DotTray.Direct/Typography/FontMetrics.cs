@@ -3,12 +3,11 @@
 using System.Diagnostics.CodeAnalysis;
 
 /// <summary>
-/// Describes the vertical metrics of a font at a specific size, all values are in DIPs
+/// The vertical metrics of a font at a size, in DIPs
 /// </summary>
 /// <remarks>
-/// Values the font did not provide are <see langword="null"/>.<br/>
-/// Use the <c>...OrEstimate</c> members when an approximation is good enough, and <see cref="Unavailable"/> to see what was estimated.<br/>
-/// <see cref="UnderlinePosition"/> and <see cref="StrikethroughPosition"/> are offsets from the baseline (positive is above), everything else is measured from the top of the line
+/// Values the font doesn't provide are <see langword="null"/>, the <c>...OrEstimate</c> members estimate them and <see cref="Unavailable"/> lists them.<br/>
+/// <see cref="UnderlinePosition"/> and <see cref="StrikethroughPosition"/> are offsets from the baseline (positive is up), everything else is measured from the top of the line
 /// </remarks>
 public readonly record struct FontMetrics
 {
@@ -18,7 +17,7 @@ public readonly record struct FontMetrics
     private const float UnderlineEstimateRatio = 0.1f;
 
     /// <summary>
-    /// The default <see cref="FontMetrics"/> instance, with <see cref="Size"/> zero and every optional value unavailable
+    /// Metrics with a <see cref="Size"/> of 0 and no optional values
     /// </summary>
     public static readonly FontMetrics Empty = default;
 
@@ -96,11 +95,13 @@ public readonly record struct FontMetrics
         (UnderlinePosition is null ? FontMetricValues.UnderlinePosition : 0) |
         (StrikethroughPosition is null ? FontMetricValues.StrikethroughPosition : 0);
 
-    /// <summary><see langword="true"/> if the font provided every value, otherwise <see langword="false"/></summary>
+    /// <summary>
+    /// Whether the font provided every value
+    /// </summary>
     public readonly bool IsComplete => Unavailable is FontMetricValues.None;
 
     /// <summary>
-    /// Initializes a new <see cref="FontMetrics"/> instance, pass <see langword="null"/> for values that are not available
+    /// Creates font metrics, with <see langword="null"/> for unavailable values
     /// </summary>
     [SetsRequiredMembers]
     public FontMetrics(
@@ -130,30 +131,30 @@ public readonly record struct FontMetrics
     }
 
     /// <summary>
-    /// The distance from the top of <paramref name="boundsHeight"/> to the top of a vertically centered line
+    /// The distance from the top of a box to the top of a line centered in it
     /// </summary>
-    /// <param name="boundsHeight">The height of the bounds</param>
-    /// <returns><see cref="float"/></returns>
+    /// <param name="boundsHeight">The height of the box</param>
+    /// <returns>The distance</returns>
     public readonly float LineTop(float boundsHeight) => (boundsHeight - LineHeight) / 2f;
 
     /// <summary>
-    /// The distance from the top of <paramref name="boundsHeight"/> to the baseline of a vertically centered line
+    /// The distance from the top of a box to the baseline of a line centered in it
     /// </summary>
-    /// <param name="boundsHeight">The height of the bounds</param>
-    /// <returns><see cref="float"/></returns>
+    /// <param name="boundsHeight">The height of the box</param>
+    /// <returns>The distance</returns>
     public readonly float BaselineIn(float boundsHeight) => LineTop(boundsHeight) + Baseline;
 
     /// <summary>
-    /// The distance from the top of <paramref name="boundsHeight"/> to the center of capital letters of a vertically centered line
+    /// The distance from the top of a box to the center of the capital letters of a line centered in it
     /// </summary>
-    /// <param name="boundsHeight">The height of the bounds</param>
-    /// <returns><see cref="float"/></returns>
+    /// <param name="boundsHeight">The height of the box</param>
+    /// <returns>The distance</returns>
     public readonly float CapCenterIn(float boundsHeight) => LineTop(boundsHeight) + CapCenter;
 
     /// <summary>
-    /// The distance from the top of <paramref name="boundsHeight"/> to the center of lowercase letters of a vertically centered line
+    /// The distance from the top of a box to the center of the lowercase letters of a line centered in it
     /// </summary>
-    /// <param name="boundsHeight">The height of the bounds</param>
-    /// <returns><see cref="float"/></returns>
+    /// <param name="boundsHeight">The height of the box</param>
+    /// <returns>The distance</returns>
     public readonly float XCenterIn(float boundsHeight) => LineTop(boundsHeight) + XCenter;
 }

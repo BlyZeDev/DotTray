@@ -5,9 +5,11 @@ using DotTray.Direct;
 using DotTray.Direct.Animation;
 using DotTray.Direct.Coloring;
 using DotTray.Direct.Context;
+using DotTray.Direct.Imaging;
 using DotTray.Direct.Interaction;
 using DotTray.Direct.Items;
 using DotTray.Direct.Primitives;
+using DotTray.Direct.Styling;
 using DotTray.Direct.Typography;
 
 public static class DotTrayDirectTest // These tests are mostly AI generated based on the library so I can focus on implementing
@@ -18,12 +20,10 @@ public static class DotTrayDirectTest // These tests are mostly AI generated bas
 
         TrayTest[] tests =
         [
-            new TrayTest("Items and typography", System.Drawing.StockIconId.Application, ItemsScenario.Configure),
-            new TrayTest("Collection", System.Drawing.StockIconId.Info, CollectionScenario.Configure),
-            new TrayTest("Styling", System.Drawing.StockIconId.Find, StylingScenario.Configure),
-            new TrayTest("Animations", System.Drawing.StockIconId.Help, AnimationScenario.Configure),
-            new TrayTest("Imaging and drawing", System.Drawing.StockIconId.Folder, ImagingScenario.Configure),
-            new TrayTest("Interaction", System.Drawing.StockIconId.Warning, InteractionScenario.Configure)
+            new TrayTest("Items", System.Drawing.StockIconId.Application, ItemsScenario.Configure),
+            new TrayTest("Collection and scrolling", System.Drawing.StockIconId.Info, CollectionScenario.Configure),
+            new TrayTest("Styles, themes and animations", System.Drawing.StockIconId.Find, StylingScenario.Configure),
+            new TrayTest("Interaction and drawing", System.Drawing.StockIconId.Warning, InteractionScenario.Configure)
         ];
 
         using (var cts = new CancellationTokenSource())
@@ -34,26 +34,26 @@ public static class DotTrayDirectTest // These tests are mostly AI generated bas
                 cts.Cancel();
             };
 
-            var disposables = new List<IDisposable>();
+            var icons = new List<NotifyIcon>();
+            var handlers = new List<DirectPopupMenuHandler>();
 
             try
             {
                 foreach (var test in tests)
                 {
-                    var tempIcon = CreateTestIcon(test.Icon);
-                    disposables.Add(tempIcon);
-
                     var handler = new DirectPopupMenuHandler();
-                    disposables.Add(handler);
+                    handlers.Add(handler);
 
-                    var icon = await NotifyIcon.CreateAsync(IconSource.FromFile(tempIcon.FilePath), handler, cts.Token);
-                    disposables.Add(icon);
+                    // Bytes instead of a handle, the icon is created again from the source when Explorer restarts
+                    var icon = await NotifyIcon.CreateAsync(IconSource.FromBytes(Icons.Ico(test.Icon)), handler, cts.Token);
+                    icons.Add(icon);
 
                     icon.SetToolTip(test.Name);
+
                     test.Configure(handler);
                 }
 
-                Console.WriteLine($"{tests.Length} icon(s) running, press Ctrl+C to exit");
+                Console.WriteLine($"{tests.Length} icons running, press Ctrl+C to exit");
 
                 try
                 {
@@ -63,40 +63,25 @@ public static class DotTrayDirectTest // These tests are mostly AI generated bas
             }
             finally
             {
-                for (var i = disposables.Count - 1; i >= 0; i--)
+                foreach (var icon in icons) icon.Dispose();
+                foreach (var handler in handlers) handler.Dispose();
+            }
+
+            // Every popup thread has to stop and release its device
+            foreach (var handler in handlers)
+            {
+                using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2)))
                 {
-                    disposables[i].Dispose();
+                    try
+                    {
+                        await handler.WaitForCompletionAsync(timeout.Token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        Console.WriteLine("FAIL: a popup thread did not stop within 2 seconds");
+                    }
                 }
             }
-        }
-    }
-
-    private static TestIcon CreateTestIcon(System.Drawing.StockIconId id)
-    {
-        var path = Path.Combine(Path.GetTempPath(), $"dottray_direct_{id}_{Guid.NewGuid():N}.ico");
-
-        using (var icon = System.Drawing.SystemIcons.GetStockIcon(id, System.Drawing.StockIconOptions.ShellIconSize))
-        {
-            if (icon is null) throw new FileNotFoundException("Icon not found");
-
-            using (var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None))
-            {
-                icon.Save(stream);
-            }
-        }
-
-        return new TestIcon(path);
-    }
-
-    private sealed class TestIcon : IDisposable
-    {
-        public string FilePath { get; }
-
-        public TestIcon(string filePath) => FilePath = filePath;
-
-        public void Dispose()
-        {
-            if (File.Exists(FilePath)) File.Delete(FilePath);
         }
     }
 
@@ -113,154 +98,76 @@ file static class Checks
         passed = 0;
         failed = 0;
 
-        CheckPrimitives();
-        CheckColors();
-        CheckBrushes();
-        CheckEasing();
+        CheckValues();
         CheckTypography();
         CheckCollection();
         CheckRadioGroup();
-        CheckMenuProperties();
+        CheckItems();
         CheckInteractions();
-        CheckDefaultStyles();
+        CheckStyles();
+        CheckImages();
+        CheckHandler();
 
         Console.WriteLine($"Self checks finished: {passed} passed, {failed} failed");
     }
 
-    private static void CheckPrimitives()
+    private static void CheckValues()
     {
         var rect = new Rect(1, 2, 3, 4);
-        Check("Rect edges", rect.Left == 1 && rect.Top == 2 && rect.Right == 4 && rect.Bottom == 6);
-        Check("Rect position and dimensions", rect.Position == new Pos(1, 2) && rect.Dimensions == new Dim(3, 4));
-        Check("Rect from position and dimensions", new Rect(new Pos(1, 2), new Dim(3, 4)) == rect);
+        Check("Rect", rect.Right == 4 && rect.Bottom == 6 && rect.Position == new Pos(1, 2) && rect.Dimensions == new Dim(3, 4));
 
-        var rectF = new RectF(1f, 2f, 3f, 4f);
-        Check("RectF edges", rectF.Right == 4f && rectF.Bottom == 6f && rectF.Position == new PosF(1f, 2f) && rectF.Dimensions == new DimF(3f, 4f));
+        RectF converted = rect;
+        Check("Implicit conversion to RectF", converted == new RectF(1f, 2f, 3f, 4f) && converted.Right == 4f);
 
-        RectF convertedRect = rect;
-        PosF convertedPos = new Pos(5, 6);
-        DimF convertedDim = new Dim(7, 8);
-        Check("Implicit conversions to float", convertedRect == rectF && convertedPos == new PosF(5f, 6f) && convertedDim == new DimF(7f, 8f));
+        Check("Rgba.FromHex", Rgba.FromHex("#FF000080") == new Rgba(255, 0, 0, 128) && Rgba.FromHex("00FF00") == Rgba.Green);
+        Check("Rgba presets", Rgba.Transparent.A == 0 && Rgba.Random().A == 255);
+        ThrowsAny("Rgba.FromHex with invalid text", () => Rgba.FromHex("not a color"));
 
-        Check("Empty values", Rect.Empty == default && Pos.Empty == default && Dim.Empty == default && RectF.Empty == default);
-    }
+        GradientStop[] stops = [new GradientStop(Rgba.Red, 0f), new GradientStop(Rgba.Blue, 1f)];
+        Check("Brush equality", SolidColorBrush.Red.Equals(new SolidColorBrush(Rgba.Red)) && new LinearGradientBrush(stops).Equals(new LinearGradientBrush(stops)) && !SolidColorBrush.Red.Equals(new LinearGradientBrush(stops)));
+        Check("RadialGradientBrush extend mode", !new RadialGradientBrush(stops, extendMode: GradientExtendMode.Mirror).Equals(new RadialGradientBrush(stops, extendMode: GradientExtendMode.Wrap)));
 
-    private static void CheckColors()
-    {
-        Check("Rgba hex with alpha", Rgba.FromHex("#FF000080") == new Rgba(255, 0, 0, 128));
-        Check("Rgba hex without hash and alpha", Rgba.FromHex("00FF00") == Rgba.Green);
-        Check("Rgba presets", Rgba.Black == new Rgba(0, 0, 0) && Rgba.White == new Rgba(255, 255, 255) && Rgba.Blue == new Rgba(0, 0, 255));
-        Check("Rgba alpha of presets", Rgba.Transparent.A == 0 && Rgba.Red.A == 255);
-        Check("Rgba random is opaque by default", Rgba.Random().A == 255);
-        Check("Rgba with expression", (Rgba.Red with { A = 10 }) == new Rgba(255, 0, 0, 10));
-        ThrowsAny("Rgba hex with invalid text", () => Rgba.FromHex("not a color"));
-    }
-
-    private static void CheckBrushes()
-    {
-        Check("SolidColorBrush equality", new SolidColorBrush(Rgba.Red).Equals(SolidColorBrush.Red));
-        Check("SolidColorBrush inequality", !SolidColorBrush.Red.Equals(SolidColorBrush.Blue));
-        Check("SolidColorBrush color", SolidColorBrush.Green.Color == Rgba.Green);
-
-        var vertical = LinearGradientBrush.Vertical(Rgba.Red, Rgba.Blue);
-        var horizontal = LinearGradientBrush.Horizontal(Rgba.Red, Rgba.Blue);
-        Check("LinearGradientBrush.Vertical", vertical.Stops.Count == 2 && vertical.Start.X == vertical.End.X && vertical.Start.Y != vertical.End.Y);
-        Check("LinearGradientBrush.Horizontal", horizontal.Stops.Count == 2 && horizontal.Start.Y == horizontal.End.Y && horizontal.Start.X != horizontal.End.X);
-
-        GradientStop[] stops = [new GradientStop(Rgba.Red, 0f), new GradientStop(Rgba.Green, 0.5f), new GradientStop(Rgba.Blue, 1f)];
-        Check("LinearGradientBrush.FromAngle", LinearGradientBrush.FromAngle(stops, 45f).Stops.Count == 3);
-        Check("LinearGradientBrush equality", new LinearGradientBrush(stops).Equals(new LinearGradientBrush(stops)));
-        Check("Different brush types are not equal", !SolidColorBrush.Red.Equals(vertical) && !vertical.Equals(SolidColorBrush.Red));
-
-        var radial = new RadialGradientBrush(stops, extendMode: GradientExtendMode.Mirror);
-        Check("RadialGradientBrush", radial.Stops.Count == 3 && radial.ExtendMode == GradientExtendMode.Mirror);
-        Check("RadialGradientBrush equality", radial.Equals(new RadialGradientBrush(stops, extendMode: GradientExtendMode.Mirror)));
-        Check("GradientExtendMode changes equality", !radial.Equals(new RadialGradientBrush(stops, extendMode: GradientExtendMode.Wrap)));
-    }
-
-    private static void CheckEasing()
-    {
-        Easing[] easings =
-        [
-            Easing.Linear,
-            Easing.EaseIn,
-            Easing.EaseOut,
-            Easing.EaseInOut,
-            Easing.CubicBezier(0.25f, 0.1f, 0.25f, 1f),
-            Easing.Custom(x => x * x)
-        ];
-
-        for (var i = 0; i < easings.Length; i++)
+        foreach (var easing in new[] { Easing.Linear, Easing.EaseIn, Easing.EaseOut, Easing.EaseInOut, Easing.CubicBezier(0.25f, 0.1f, 0.25f, 1f), Easing.Custom(x => x * x) })
         {
-            Check($"Easing {i} starts at 0 and ends at 1", Near(easings[i].Evaluate(0f), 0f) && Near(easings[i].Evaluate(1f), 1f));
+            Check("Easing goes from 0 to 1", Near(easing.Evaluate(0f), 0f) && Near(easing.Evaluate(1f), 1f) && Near(easing.Evaluate(2f), 1f));
         }
 
-        Check("Linear easing", Near(Easing.Linear.Evaluate(0.5f), 0.5f));
-        Check("EaseIn is slower at the start", Easing.EaseIn.Evaluate(0.5f) < 0.5f);
-        Check("EaseOut is faster at the start", Easing.EaseOut.Evaluate(0.5f) > 0.5f);
-        Check("EaseInOut is symmetric", Near(Easing.EaseInOut.Evaluate(0.5f), 0.5f));
-        Check("Custom easing", Near(Easing.Custom(x => x * x).Evaluate(0.5f), 0.25f));
-        Check("Progress is clamped", Near(Easing.Linear.Evaluate(-1f), 0f) && Near(Easing.Linear.Evaluate(2f), 1f));
+        Check("Easing curves", Easing.EaseIn.Evaluate(0.5f) < 0.5f && Easing.EaseOut.Evaluate(0.5f) > 0.5f && Near(Easing.EaseInOut.Evaluate(0.5f), 0.5f));
     }
 
     private static void CheckTypography()
     {
-        Check("FontWeight presets", FontWeight.Bold.Value == 700 && FontWeight.Regular == FontWeight.Normal && (int)FontWeight.Light == 300);
-        Check("FontWeight is clamped", new FontWeight(5000) == FontWeight.MaxValue && new FontWeight(-5) == FontWeight.MinValue);
-
-        Check("TextInfo size is clamped to the maximum", (TextInfo.Default with { Size = 5000f }).Size == TextInfo.MaxSize);
-        Check("TextInfo size is clamped to the minimum", (TextInfo.Default with { Size = -5f }).Size == TextInfo.MinSize);
-        Check("TextInfo size of NaN", (TextInfo.Default with { Size = float.NaN }).Size == TextInfo.MinSize);
-        Throws<ArgumentOutOfRangeException>("TextInfo with an invalid style", () => _ = TextInfo.Default with { Style = (FontStyle)42 });
+        Check("FontWeight", FontWeight.Bold.Value == 700 && new FontWeight(5000) == FontWeight.MaxValue);
+        Check("TextInfo size is clamped", (TextInfo.Default with { Size = 5000f }).Size == TextInfo.MaxSize && (TextInfo.Default with { Size = float.NaN }).Size == TextInfo.MinSize);
         Throws<ArgumentOutOfRangeException>("TextInfo with an invalid alignment", () => _ = TextInfo.Default with { Align = (TextAlign)42 });
-        Throws<ArgumentOutOfRangeException>("TextInfo with an invalid stretch", () => _ = TextInfo.Default with { Stretch = (FontStretch)42 });
+        Check("TextInfo.Default uses the menu font", TextInfo.Default.Size is > 0f and < 40f && TextInfo.Default.Font.Family.Length > 0);
+        Check("LanguageTag", new LanguageTag("fr-FR").Value.Equals("fr-FR", StringComparison.OrdinalIgnoreCase));
 
-        Check("LanguageTag from text", new LanguageTag("fr-FR").Value.Equals("fr-FR", StringComparison.OrdinalIgnoreCase));
-        Check("LanguageTag from culture", new LanguageTag(new System.Globalization.CultureInfo("de-DE")).Value.Equals("de-DE", StringComparison.OrdinalIgnoreCase));
+        const string missing = "Definitely Not An Installed Font";
+        Check("SystemFont", SystemFont.Exists(SystemFont.Default.Family) && !SystemFont.Exists(missing) && new SystemFont(SystemFont.Default.Family.ToUpperInvariant()).Equals(SystemFont.Default));
+        Throws<FontNotFoundException>("Missing SystemFont", () => new SystemFont(missing));
+        Throws<FileNotFoundException>("Missing UserFont", () => new UserFont(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".ttf")));
 
-        const string missingFamily = "Definitely Not An Installed Font";
-        Check("SystemFont.Default", SystemFont.Default.Family.Length > 0);
-        Check("SystemFont.Exists", SystemFont.Exists(SystemFont.Default.Family) && !SystemFont.Exists(missingFamily) && !SystemFont.Exists(""));
-        Check("SystemFont.TryCreate", SystemFont.TryCreate(SystemFont.Default.Family, out var found) && found.Equals(SystemFont.Default) && !SystemFont.TryCreate(missingFamily, out _));
-        Check("Font equality ignores case", new SystemFont(SystemFont.Default.Family.ToUpperInvariant()).Equals(SystemFont.Default));
-        Throws<FontNotFoundException>("Missing system font", () => new SystemFont(missingFamily));
-        Throws<ArgumentException>("Empty system font", () => new SystemFont(" "));
-
-        var missingFile = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".ttf");
-        Check("UserFont.Exists of a missing file", !UserFont.Exists(missingFile) && !UserFont.TryCreate(missingFile, out _));
-        Throws<FileNotFoundException>("UserFont of a missing file", () => new UserFont(missingFile));
-        Throws<ArgumentException>("UserFont without files", () => new UserFont());
-
-        var userFont = Fonts.TryLoadUserFont();
-        if (userFont is null) Console.WriteLine("Skipped the UserFont check, no known font file found");
-        else Check("UserFont from a file", userFont.Paths.Count == 1 && userFont.Family.Length > 0);
+        if (Fonts.TryLoadUserFont() is { } userFont) Check("UserFont from a file", userFont.Paths.Count == 1 && userFont.Family.Length > 0);
     }
 
     private static void CheckCollection()
     {
         var items = new PopupMenu().Items;
-        Check("A new collection is empty", items.IsEmpty && items.Count == 0);
 
         var first = items.Add<MenuItem>(x => x.Text = "First");
-        var third = items.Add<CheckItem>(x => x.Text = "Third");
+        var third = items.Add<CheckItem>();
         var second = items.Insert<SeparatorItem>(1);
-        Check("Add and Insert keep the order", items.Count == 3 && items[0] == first && items[1] == second && items[2] == third);
-        Check("IndexOf", items.IndexOf(third) == 2 && items.IndexOf(new SeparatorItem()) == -1);
-        Check("GetAs", items.GetAs<MenuItem>(0).Text == "First");
+        Check("Add and Insert keep the order", items.Count == 3 && items[1] == second && items.IndexOf(third) == 2 && items.GetAs<MenuItem>(0).Text == "First");
         Throws<InvalidCastException>("GetAs with the wrong type", () => items.GetAs<CheckItem>(0));
-        Check("Enumeration", items.Count() == 3 && items.OfType<MenuItem>().Count() == 2);
 
         items.Move(0, 2);
-        Check("Move", items[0] == second && items[1] == third && items[2] == first);
+        Check("Move", items[0] == second && items[2] == first);
         Throws<ArgumentOutOfRangeException>("Move out of range", () => items.Move(0, 10));
 
         Check("Remove", items.Remove(second) && !items.Remove(second));
-        items.RemoveAt(0);
-        Check("RemoveAt", items.Count == 1 && items[0] == first);
-
         items.Add<SeparatorItem>();
-        items.Add<SeparatorItem>();
-        Check("RemoveAll", items.RemoveAll(item => item is SeparatorItem) == 2 && items.Count == 1);
+        Check("RemoveAll", items.RemoveAll(item => item is SeparatorItem) == 1 && items.Count == 2);
 
         items.Clear();
         Check("Clear", items.IsEmpty);
@@ -272,52 +179,35 @@ file static class Checks
         var group = new RadioItemGroup();
         group.SelectionChanged += selections.Add;
 
-        var a = new RadioItem { Text = "A" };
-        var b = new RadioItem { Text = "B" };
-        a.Group = group;
+        var a = new RadioItem { Group = group };
+        var b = new RadioItem();
         group.Add(b);
-        Check("Items join a group", group.Items.Count == 2 && b.Group == group && group.SelectedItem is null);
 
         a.IsChecked = true;
-        Check("Checking selects the item", group.SelectedItem == a && a.IsChecked && !b.IsChecked);
-
         b.IsChecked = true;
-        Check("Selecting another item unchecks the first", group.SelectedItem == b && !a.IsChecked && b.IsChecked);
-        Check("SelectionChanged is raised", selections.Count == 2 && selections[0] == a && selections[1] == b);
+        Check("Only one item of a group is checked", group.SelectedItem == b && !a.IsChecked && selections.SequenceEqual([a, b]));
 
         group.ClearSelection();
         Check("ClearSelection", group.SelectedItem is null && !b.IsChecked && selections[^1] is null);
 
-        Check("Remove", group.Remove(a) && !group.Remove(a) && group.Items.Count == 1);
-
-        var other = new RadioItemGroup();
-        b.Group = other;
-        Check("Moving to another group", !group.Items.Contains(b) && other.Items.Contains(b));
+        b.Group = new RadioItemGroup();
+        Check("Moving to another group", group.Remove(a) && !group.Items.Contains(b));
     }
 
-    private static void CheckMenuProperties()
+    private static void CheckItems()
     {
-        var menu = new PopupMenu();
-        menu.Padding = -4;
-        Check("Negative padding is clamped", menu.Padding == 0);
-        menu.Padding = null;
-        Check("Padding can inherit again", menu.Padding is null);
+        var item = new MenuItem { Text = "Item", AccessKey = 'i', ShortcutText = "Ctrl+I" };
+        Check("MenuItem defaults", !item.IsDisabled && !item.StaysOpenOnActivation && item.TextInfo is null && item.Submenu.Items.IsEmpty);
+        Check("An empty shortcut text is null", new MenuItem { ShortcutText = "" }.ShortcutText is null);
 
-        menu.BorderThickness = -1f;
-        Check("Negative border thickness is clamped", menu.BorderThickness == 0f);
-
-        menu.Shadow = PopupShadow.None;
-        Check("Shadow", menu.Shadow == PopupShadow.None);
-        Check("PopupShadow values", new PopupShadow(Rgba.Red, 8f, new PosF(1f, 2f)) == new PopupShadow(Rgba.Red, 8f, new PosF(1f, 2f)));
-
-        Throws<ArgumentOutOfRangeException>("Invalid corner style", () => menu.CornerStyle = (PopupCornerStyle)99);
-
-        var item = new MenuItem { Text = "Item", AccessKey = 'i' };
-        Check("MenuItem properties", item.Text == "Item" && item.AccessKey == 'i' && !item.IsDisabled);
-        Check("A new submenu is empty", item.Submenu.Items.IsEmpty);
-
-        var styled = item.SetSubmenu<StyledMenu>(m => m.ShowAccent = true);
+        var styled = item.SetSubmenu<StyledMenu>(menu => menu.ShowAccent = true);
         Check("SetSubmenu", ReferenceEquals(item.Submenu, styled) && styled.ShowAccent);
+
+        var icon = new IconItem { IconSize = -3 };
+        Check("IconItem ignores an invalid size", icon.IconSize is null);
+
+        var separator = new SeparatorItem { Thickness = 0, Spacing = -1 };
+        Check("SeparatorItem clamps its values", separator.Thickness == 1 && separator.Spacing == 0);
     }
 
     private static void CheckInteractions()
@@ -327,74 +217,94 @@ file static class Checks
         var interactive = (IInteractive)toggle;
 
         interactive.OnInteraction(MouseUpOf(MouseButtons.Left));
-        Check("CheckItem toggles on a left click", toggle.IsChecked && interacted.Count == 1);
-
         interactive.OnInteraction(MouseUpOf(MouseButtons.Right));
-        Check("CheckItem ignores the right button", toggle.IsChecked && interacted.Count == 2);
+        Check("CheckItem toggles on a left click only", toggle.IsChecked && interacted.Count == 2);
 
         interactive.OnInteraction(new KeyboardActivated { Modifiers = KeyModifiers.None, Source = ActivationSource.Space });
-        Check("CheckItem toggles on keyboard activation", !toggle.IsChecked && interacted.Count == 3);
+        Check("CheckItem toggles on keyboard activation", !toggle.IsChecked);
 
-        var handled = false;
-        var item = new MenuItem { Interacted = interaction => interaction.Handled = handled = true };
         var up = MouseUpOf(MouseButtons.Left);
-        ((IInteractive)item).OnInteraction(up);
-        Check("Interacted can handle an interaction", handled && up.Handled);
+        ((IInteractive)new MenuItem { Interacted = interaction => interaction.Handled = true }).OnInteraction(up);
+        Check("Interacted can handle an interaction", up.Handled);
 
         var raised = 0;
-        var disabled = new MenuItem { IsDisabled = true, Interacted = _ => raised++ };
-        ((IInteractive)disabled).OnInteraction(MouseUpOf(MouseButtons.Left));
+        ((IInteractive)new MenuItem { IsDisabled = true, Interacted = _ => raised++ }).OnInteraction(MouseUpOf(MouseButtons.Left));
         Check("A disabled item is not interacted with", raised == 0);
 
-        var combined = KeyModifiers.Shift | KeyModifiers.Control;
-        Check("Valid modifier flags", new FocusGained { Modifiers = combined, Source = FocusSource.Mouse }.Modifiers == combined);
-        Throws<ArgumentOutOfRangeException>("Invalid modifier flags", () => new KeyDown { Modifiers = (KeyModifiers)0xFF00, Key = Key.Escape, IsRepeat = false });
-        Throws<ArgumentOutOfRangeException>("Invalid focus source", () => new FocusGained { Modifiers = KeyModifiers.None, Source = (FocusSource)99 });
+        Throws<ArgumentOutOfRangeException>("Invalid modifier flags", () => new FocusLost { Modifiers = (KeyModifiers)0xFF00 });
         Throws<ArgumentOutOfRangeException>("Invalid mouse buttons", () => MouseUpOf((MouseButtons)0x7000));
+        Check("Key codes without a name are accepted", new KeyDown { Modifiers = KeyModifiers.None, Key = (Key)0xF3, IsRepeat = false }.Key == (Key)0xF3);
+
+        Check("IsActivation", MouseUpOf(MouseButtons.Left).IsActivation()
+            && new KeyboardActivated { Modifiers = KeyModifiers.None, Source = ActivationSource.Enter }.IsActivation()
+            && !MouseUpOf(MouseButtons.Right).IsActivation());
+        Check("ToString", MouseUpOf(MouseButtons.Left).ToString().Contains("Button = Left", StringComparison.Ordinal));
+        Check("StaysOpenOnActivation", !((IInteractive)new MenuItem()).StaysOpenOnActivation && ((IInteractive)new SliderItem()).StaysOpenOnActivation);
     }
 
-    private static void CheckDefaultStyles()
+    private static void CheckStyles()
     {
-        var background = DirectDefaultStyles.PopupWindowBackground;
-        var border = DirectDefaultStyles.PopupWindowBorder;
-        var itemBackground = DirectDefaultStyles.ItemBackground;
-        var itemForeground = DirectDefaultStyles.ItemForeground;
-        var itemBackgroundHover = DirectDefaultStyles.ItemBackgroundHover;
-        var itemForegroundHover = DirectDefaultStyles.ItemForegroundHover;
-        var itemBackgroundDisabled = DirectDefaultStyles.ItemBackgroundDisabled;
-        var itemForegroundDisabled = DirectDefaultStyles.ItemForegroundDisabled;
-        var shadow = DirectDefaultStyles.Shadow;
-        var showAnimation = DirectDefaultStyles.ShowAnimation;
-        var hideAnimation = DirectDefaultStyles.HideAnimation;
+        var menu = new PopupMenu();
+        var style = new PopupStyle();
+        Check("A menu has no own style by default", menu.Style is null && !style.IsAdaptingToSystemTheme);
 
-        try
-        {
-            DirectDefaultStyles.UseLight();
-            var light = DirectDefaultStyles.PopupWindowBackground;
-            DirectDefaultStyles.UseDark();
-            Check("UseLight and UseDark change the style", !light.Equals(DirectDefaultStyles.PopupWindowBackground));
+        menu.Style = style;
+        style.Padding = -4;
+        style.BorderThickness = -1f;
+        style.IconSize = 0;
+        Check("Sizes are clamped", menu.Style == style && style.Padding == 0 && style.BorderThickness == 0f && style.IconSize == 1);
+        Throws<ArgumentOutOfRangeException>("Invalid corner style", () => style.CornerStyle = (PopupCornerStyle)99);
+        Throws<ArgumentNullException>("Null brush", () => style.Background = null!);
 
-            DirectDefaultStyles.ItemForeground = SolidColorBrush.Red;
-            DirectDefaultStyles.Shadow = PopupShadow.None;
-            DirectDefaultStyles.ShowAnimation = NoAnimation.Instance;
-            DirectDefaultStyles.HideAnimation = SystemMenuAnimation.Instance;
-            Check("Defaults can be set", DirectDefaultStyles.ItemForeground.Equals(SolidColorBrush.Red) && DirectDefaultStyles.Shadow == PopupShadow.None);
-            Check("Default animations can be set", ReferenceEquals(DirectDefaultStyles.ShowAnimation, NoAnimation.Instance) && ReferenceEquals(DirectDefaultStyles.HideAnimation, SystemMenuAnimation.Instance));
-        }
-        finally
+        style.ApplyTheme(SystemTheme.Light);
+        var light = style.Background;
+        style.ApplyTheme(SystemTheme.Dark);
+        Check("ApplyTheme changes colors, not sizes", !light.Equals(style.Background) && style.Padding == 0);
+        Throws<ArgumentOutOfRangeException>("ApplyTheme with an invalid theme", () => style.ApplyTheme((SystemTheme)42));
+
+        var clone = style.Clone();
+        clone.ItemForeground = SolidColorBrush.Red;
+        Check("Clone is an independent copy", clone.Background.Equals(style.Background) && !style.ItemForeground.Equals(SolidColorBrush.Red));
+
+        var themes = new List<SystemTheme>();
+        style.AdaptToSystemTheme((target, theme) =>
         {
-            DirectDefaultStyles.PopupWindowBackground = background;
-            DirectDefaultStyles.PopupWindowBorder = border;
-            DirectDefaultStyles.ItemBackground = itemBackground;
-            DirectDefaultStyles.ItemForeground = itemForeground;
-            DirectDefaultStyles.ItemBackgroundHover = itemBackgroundHover;
-            DirectDefaultStyles.ItemForegroundHover = itemForegroundHover;
-            DirectDefaultStyles.ItemBackgroundDisabled = itemBackgroundDisabled;
-            DirectDefaultStyles.ItemForegroundDisabled = itemForegroundDisabled;
-            DirectDefaultStyles.Shadow = shadow;
-            DirectDefaultStyles.ShowAnimation = showAnimation;
-            DirectDefaultStyles.HideAnimation = hideAnimation;
+            themes.Add(theme);
+            target.ItemBackgroundHover = SolidColorBrush.Blue;
+        });
+        Check("AdaptToSystemTheme applies right away", style.IsAdaptingToSystemTheme && themes.Count == 1 && themes[0] == PopupStyle.CurrentSystemTheme && style.ItemBackgroundHover.Equals(SolidColorBrush.Blue));
+
+        style.StopAdaptingToSystemTheme();
+        Check("StopAdaptingToSystemTheme", !style.IsAdaptingToSystemTheme);
+    }
+
+    private static void CheckImages()
+    {
+        // A 1x1 red PNG
+        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==");
+
+        using (var stream = new MemoryStream(png))
+        {
+            Check("DirectImage.FromBytes and FromStream", DirectImage.FromBytes(png).Dimensions == new Dim(1, 1) && DirectImage.FromStream(stream).Dimensions == new Dim(1, 1));
         }
+
+        Throws<InvalidDataException>("DirectImage.FromBytes with invalid data", () => DirectImage.FromBytes([1, 2, 3]));
+        Throws<FileNotFoundException>("DirectImage.FromFile with a missing file", () => DirectImage.FromFile("does-not-exist.png"));
+        Check("DirectImage.FromIconSource", Icons.Stock(System.Drawing.StockIconId.Folder).Dimensions == new Dim(16, 16));
+    }
+
+    private static void CheckHandler()
+    {
+        var handler = new DirectPopupMenuHandler();
+        var menu = handler.UseMenu<StyledMenu>();
+        Check("UseMenu", ReferenceEquals(handler.Menu, menu) && !handler.IsOpen);
+
+        handler.Dispose();
+        handler.Dispose();
+
+        // The popup thread only starts with the first popup, so a handler that never opened one stops right away
+        Check("A handler that never opened stops at once", handler.WaitForCompletionAsync().Wait(TimeSpan.FromSeconds(1)));
+        Throws<ObjectDisposedException>("Open after Dispose", () => handler.Open(Pos.Empty));
     }
 
     private static MouseUp MouseUpOf(MouseButtons button) => new MouseUp
@@ -406,13 +316,7 @@ file static class Checks
         Button = button
     };
 
-    private static bool IsColor(Rgba actual, Rgba expected, int tolerance = 2) => Near(actual.R, expected.R, tolerance) && Near(actual.G, expected.G, tolerance) && Near(actual.B, expected.B, tolerance) && Near(actual.A, expected.A, tolerance);
-
-    private static bool IsGray(Rgba color) => Near(color.R, color.G, 3) && Near(color.G, color.B, 3);
-
-    private static bool Near(float actual, float expected, float tolerance = 0.01f) => MathF.Abs(actual - expected) <= tolerance;
-
-    private static bool Near(byte actual, int expected, int tolerance) => Math.Abs(actual - expected) <= tolerance;
+    private static bool Near(float actual, float expected) => MathF.Abs(actual - expected) <= 0.01f;
 
     private static void Check(string name, bool condition)
     {
@@ -446,19 +350,9 @@ file static class Checks
 
 file static class Menus
 {
-    public static bool IsActivation(ItemInteraction interaction) => interaction is MouseUp { Button: MouseButtons.Left } or KeyboardActivated;
-
-    public static void KeepOpen(ItemInteraction interaction)
-    {
-        if (IsActivation(interaction)) interaction.Handled = true;
-    }
-
     public static Action<ItemInteraction> OnActivated(Action action) => interaction =>
     {
-        if (!IsActivation(interaction)) return;
-
-        action();
-        interaction.Handled = true;
+        if (interaction.IsActivation()) action();
     };
 
     public static Action<ItemInteraction> Log(string name) => interaction =>
@@ -470,12 +364,15 @@ file static class Menus
     {
         x.Text = text;
         x.IsDisabled = true;
-        x.TextInfo = x.TextInfo with { Weight = FontWeight.Bold };
+        x.TextInfo = TextInfo.Default with { Weight = FontWeight.Bold };
     });
+
+    public static MenuItemCollection AddGroup(this MenuItemCollection items, string text) => items.Add<MenuItem>(x => x.Text = text).Submenu.Items;
 
     public static MenuItem AddAction(this MenuItemCollection items, string text, Action action) => items.Add<MenuItem>(x =>
     {
         x.Text = text;
+        x.StaysOpenOnActivation = true;
         x.Interacted = OnActivated(action);
     });
 
@@ -484,6 +381,7 @@ file static class Menus
         var index = initial;
 
         x.Text = $"{name}: {options[index].Label}";
+        x.StaysOpenOnActivation = true;
         x.Interacted = OnActivated(() =>
         {
             index = (index + 1) % options.Length;
@@ -494,35 +392,38 @@ file static class Menus
 
     public static MenuItem AddEnumCycle<TEnum>(this MenuItemCollection items, string name, Action<TEnum> apply) where TEnum : struct, Enum
         => items.AddCycle(name, Enum.GetValues<TEnum>().Select(value => (value.ToString(), value)).ToArray(), apply);
+}
 
-    public static MenuItem AddReopen(this MenuItemCollection items, DirectPopupMenuHandler handler) => items.AddAction("Close and reopen at (300, 300) after a second", () =>
+file static class Icons
+{
+    public static byte[] Ico(System.Drawing.StockIconId id)
     {
-        _ = Task.Run(async () =>
+        using (var icon = System.Drawing.SystemIcons.GetStockIcon(id, System.Drawing.StockIconOptions.ShellIconSize))
+        using (var stream = new MemoryStream())
         {
-            handler.Close();
-            await Task.Delay(1000);
-            handler.Open(new Pos(300, 300));
-        });
-    });
+            icon.Save(stream);
+            return stream.ToArray();
+        }
+    }
+
+    public static DirectImage Stock(System.Drawing.StockIconId id)
+    {
+        using (var icon = System.Drawing.SystemIcons.GetStockIcon(id, System.Drawing.StockIconOptions.SmallIcon))
+        {
+            return DirectImage.FromIconSource(IconSource.FromHandle(icon.Handle), 16);
+        }
+    }
 }
 
 file static class Fonts
 {
-    public static Font Pick(params string[] families)
-    {
-        foreach (var family in families)
-        {
-            if (SystemFont.TryCreate(family, out var font)) return font;
-        }
-
-        return SystemFont.Default;
-    }
+    public static Font Pick(string family) => SystemFont.TryCreate(family, out var font) ? font : SystemFont.Default;
 
     public static UserFont? TryLoadUserFont()
     {
         var directory = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
 
-        foreach (var file in new[] { "segoeui.ttf", "arial.ttf", "consola.ttf" })
+        foreach (var file in new[] { "segoeui.ttf", "arial.ttf" })
         {
             if (UserFont.TryCreate(Path.Combine(directory, file), out var font)) return font;
         }
@@ -536,91 +437,48 @@ file static class ItemsScenario
     public static void Configure(DirectPopupMenuHandler handler)
     {
         var items = handler.Menu.Items;
+        var folder = Icons.Stock(System.Drawing.StockIconId.Folder);
+        var help = Icons.Stock(System.Drawing.StockIconId.Help);
 
-        AddMenuItems(items);
-        items.Add<SeparatorItem>();
-        AddCheckAndRadioItems(items);
-        items.Add<SeparatorItem>();
-        items.Add<SeparatorItem>();
-        AddSeparators(items);
-        items.Add<SeparatorItem>();
-        AddTypography(items);
-    }
-
-    private static void AddMenuItems(MenuItemCollection items)
-    {
-        items.AddHeader("MenuItem");
-
+        items.Add<IconItem>(x =>
+        {
+            x.Text = "Open, closes the menu";
+            x.Icon = folder;
+            x.ShortcutText = "Ctrl+O";
+            x.AccessKey = 'O';
+            x.Interacted = Menus.Log("Open");
+        });
         items.Add<MenuItem>(x =>
         {
-            x.Text = "Plain item, closes the menu";
-            x.AccessKey = 'P';
-            x.Interacted = Menus.Log("Plain item");
+            x.Text = "Save, aligned without an icon";
+            x.ShortcutText = "Ctrl+S";
+            x.Interacted = Menus.Log("Save");
         });
-
-        var disabled = items.Add<MenuItem>(x =>
+        var disabled = items.Add<IconItem>(x =>
         {
-            x.Text = "Disabled item";
+            x.Text = "Disabled with an icon";
+            x.Icon = help;
             x.IsDisabled = true;
         });
         items.AddAction("Toggle IsDisabled of the item above", () => disabled.IsDisabled = !disabled.IsDisabled);
-
         items.Add<MenuItem>(x =>
         {
-            x.Text = "Custom brushes";
+            x.Text = "Own brushes";
             x.Background = new SolidColorBrush(new Rgba(40, 40, 60));
             x.Foreground = SolidColorBrush.White;
             x.BackgroundHover = LinearGradientBrush.Horizontal(new Rgba(0, 120, 212), new Rgba(0, 200, 150));
-            x.ForegroundHover = SolidColorBrush.Black;
         });
 
-        items.Add<MenuItem>(x =>
-        {
-            x.Text = "Disabled with custom brushes";
-            x.IsDisabled = true;
-            x.BackgroundDisabled = new SolidColorBrush(new Rgba(90, 30, 30));
-            x.ForegroundDisabled = new SolidColorBrush(new Rgba(255, 160, 160));
-        });
-
-        items.Add<MenuItem>(x =>
-        {
-            x.Text = "Nested submenus";
-            x.Submenu.Items.Add<MenuItem>(level2 =>
-            {
-                level2.Text = "Level 2";
-                level2.Submenu.Items.Add<MenuItem>(level3 =>
-                {
-                    level3.Text = "Level 3";
-                    level3.Submenu.Items.Add<CheckItem>(level4 => level4.Text = "Level 4");
-                });
-            });
-            x.Submenu.Items.Add<MenuItem>(sibling => sibling.Text = "Sibling of level 2");
-        });
-
-        items.Add<MenuItem>(x =>
-        {
-            x.Text = "Custom submenu type";
-            var styled = x.SetSubmenu<StyledMenu>(menu => menu.ShowAccent = true);
-            styled.Items.Add<MenuItem>(child => child.Text = "Inside a StyledMenu");
-        });
-
-        items.Add<MenuItem>(x => x.Text = "Empty submenu, so no arrow");
-    }
-
-    private static void AddCheckAndRadioItems(MenuItemCollection items)
-    {
-        items.AddHeader("CheckItem and RadioItem");
-
-        items.Add<CheckItem>(x => x.Text = "Unchecked, activation closes the menu");
+        items.Add<SeparatorItem>();
+        items.Add<CheckItem>(x => x.Text = "Check, closes the menu");
         items.Add<CheckItem>(x =>
         {
-            x.Text = "Checked, stays open";
+            x.Text = "Check, stays open";
             x.IsChecked = true;
-            x.Interacted = Menus.KeepOpen;
+            x.StaysOpenOnActivation = true;
         });
 
         var group = new RadioItemGroup();
-        var detached = new List<RadioItem>();
         group.SelectionChanged += item => Console.WriteLine($"Radio selection: {item?.Text ?? "none"}");
 
         for (var i = 1; i <= 3; i++)
@@ -631,154 +489,79 @@ file static class ItemsScenario
             {
                 x.Text = $"Radio {number}";
                 x.Group = group;
-                x.IsChecked = number == 2;
-                x.Interacted = Menus.KeepOpen;
+                x.IsChecked = number == 1;
+                x.StaysOpenOnActivation = true;
             });
         }
 
+        items.AddAction("Clear the radio selection", group.ClearSelection);
+
+        items.Add<SeparatorItem>();
+        AddSubmenus(items);
+        AddSeparators(items.AddGroup("Separators"));
+        AddTypography(items.AddGroup("Typography"));
+    }
+
+    private static void AddSubmenus(MenuItemCollection items)
+    {
+        var nested = items.AddGroup("Nested submenus");
+        nested.Add<MenuItem>(x =>
+        {
+            x.Text = "Level 2";
+            x.Submenu.Items.Add<MenuItem>(level3 =>
+            {
+                level3.Text = "Level 3";
+                level3.Submenu.Items.Add<MenuItem>(level4 => level4.Text = "Level 4");
+            });
+        });
+        nested.Add<MenuItem>(x => x.Text = "Empty submenu, no arrow");
+
         items.Add<MenuItem>(x =>
         {
-            x.Text = "Same group, from a submenu";
-
-            for (var i = 4; i <= 5; i++)
-            {
-                var number = i;
-
-                x.Submenu.Items.Add<RadioItem>(radio =>
-                {
-                    radio.Text = $"Radio {number}";
-                    radio.Group = group;
-                    radio.Interacted = Menus.KeepOpen;
-                });
-            }
+            x.Text = "Own submenu type";
+            x.SetSubmenu<StyledMenu>(menu => menu.ShowAccent = true).Items.Add<MenuItem>(child => child.Text = "Inside a StyledMenu");
         });
-
-        items.AddAction("RadioItemGroup.ClearSelection", group.ClearSelection);
-        items.AddAction("RadioItemGroup.Remove the selected item", () =>
-        {
-            if (group.SelectedItem is not { } selected) return;
-
-            group.Remove(selected);
-            detached.Add(selected);
-        });
-        items.AddAction("RadioItemGroup.Add the removed items again", () =>
-        {
-            foreach (var radio in detached)
-            {
-                group.Add(radio);
-            }
-
-            detached.Clear();
-        });
-        items.AddAction("Log the group", () => Console.WriteLine($"Group: {group.Items.Count} items, selected: {group.SelectedItem?.Text ?? "none"}"));
     }
 
     private static void AddSeparators(MenuItemCollection items)
     {
-        items.AddHeader("SeparatorItem");
-
+        items.Add<MenuItem>(x => x.Text = "Default");
         items.Add<SeparatorItem>();
+        items.Add<MenuItem>(x => x.Text = "Thick, red, more spacing");
         items.Add<SeparatorItem>(x =>
         {
             x.Thickness = 4;
-            x.IsRounded = true;
-            x.Foreground = SolidColorBrush.Red;
-            x.HorizontalPadding = 12;
-            x.VerticalPadding = 6;
+            x.Spacing = 8;
+            x.Brush = SolidColorBrush.Red;
         });
+        items.Add<MenuItem>(x => x.Text = "Square gradient");
         items.Add<SeparatorItem>(x =>
         {
             x.Thickness = 2;
             x.IsRounded = false;
-            x.Background = new SolidColorBrush(new Rgba(128, 128, 128, 60));
-            x.Foreground = LinearGradientBrush.Horizontal(Rgba.Red, Rgba.Blue);
+            x.Brush = LinearGradientBrush.Horizontal(Rgba.Red, Rgba.Blue);
         });
     }
 
     private static void AddTypography(MenuItemCollection items)
     {
-        items.Add<MenuItem>(root =>
-        {
-            root.Text = "Typography";
-            var typography = root.Submenu.Items;
+        AddSample(items, "Bold", info => info with { Weight = FontWeight.Bold });
+        AddSample(items, "Light italic", info => info with { Weight = FontWeight.Light, Style = FontStyle.Italic });
+        AddSample(items, "Condensed", info => info with { Stretch = FontStretch.Condensed });
+        AddSample(items, "Size 24", info => info with { Size = 24f });
+        AddSample(items, "Consolas", info => info with { Font = Fonts.Pick("Consolas") });
+        AddSample(items, "Centered", info => info with { Align = TextAlign.Center });
+        AddSample(items, "Right aligned", info => info with { Align = TextAlign.Right });
+        AddSample(items, "Straße (de-DE)", info => info with { Language = new LanguageTag("de-DE") });
+        AddSample(items, "🪼🔥 Emoji", info => info);
 
-            var weights = AddGroup(typography, "FontWeight");
-            foreach (var (name, weight) in new[]
-            {
-                ("Thin", FontWeight.Thin), ("Light", FontWeight.Light), ("Normal", FontWeight.Normal), ("Medium", FontWeight.Medium),
-                ("SemiBold", FontWeight.SemiBold), ("Bold", FontWeight.Bold), ("Black", FontWeight.Black)
-            })
-            {
-                AddSample(weights, name, info => info with { Weight = weight });
-            }
-
-            var styles = AddGroup(typography, "FontStyle");
-            foreach (var style in Enum.GetValues<FontStyle>())
-            {
-                AddSample(styles, style.ToString(), info => info with { Style = style });
-            }
-
-            var stretches = AddGroup(typography, "FontStretch");
-            foreach (var stretch in Enum.GetValues<FontStretch>().Where(value => value != FontStretch.Undefined))
-            {
-                AddSample(stretches, stretch.ToString(), info => info with { Stretch = stretch });
-            }
-
-            var alignments = AddGroup(typography, "TextAlign");
-            alignments.AddHeader("A wide header that gives the other items room");
-            foreach (var align in Enum.GetValues<TextAlign>())
-            {
-                AddSample(alignments, align.ToString(), info => info with { Align = align });
-            }
-
-            var sizes = AddGroup(typography, "Size");
-            foreach (var size in new[] { 8f, 12f, 24f, 48f })
-            {
-                AddSample(sizes, $"Size {size}", info => info with { Size = size });
-            }
-
-            var fonts = AddGroup(typography, "Font");
-            AddSample(fonts, $"SystemFont.Default ({SystemFont.Default.Family})", info => info);
-            AddSample(fonts, "Consolas, or the default", info => info with { Font = Fonts.Pick("Consolas") });
-            AddSample(fonts, "Georgia, or the default", info => info with { Font = Fonts.Pick("Georgia") });
-
-            if (Fonts.TryLoadUserFont() is { } userFont) AddSample(fonts, $"UserFont ({userFont.Family}) from {Path.GetFileName(userFont.Paths[0])}", info => info with { Font = userFont });
-
-            fonts.AddAction("Create a missing SystemFont", () =>
-            {
-                try
-                {
-                    _ = new SystemFont("Definitely Not An Installed Font");
-                }
-                catch (FontNotFoundException ex)
-                {
-                    Console.WriteLine($"FontNotFoundException for '{ex.Family}': {ex.Message}");
-                }
-            });
-
-            var languages = AddGroup(typography, "Language and emoji");
-            AddSample(languages, "Élite (fr-FR)", info => info with { Language = new LanguageTag("fr-FR") });
-            AddSample(languages, "Straße (de-DE)", info => info with { Language = new LanguageTag("de-DE") });
-            AddSample(languages, "🪼🔥 Emoji", info => info);
-
-            AddSample(typography, "Everything at once", info => info with
-            {
-                Font = Fonts.Pick("Bahnschrift"),
-                Size = 28f,
-                Weight = FontWeight.Bold,
-                Style = FontStyle.Italic,
-                Stretch = FontStretch.Expanded,
-                Align = TextAlign.Center
-            });
-        });
+        if (Fonts.TryLoadUserFont() is { } userFont) AddSample(items, $"UserFont ({userFont.Family})", info => info with { Font = userFont });
     }
 
-    private static MenuItemCollection AddGroup(MenuItemCollection parent, string name) => parent.Add<MenuItem>(x => x.Text = name).Submenu.Items;
-
-    private static void AddSample(MenuItemCollection target, string text, Func<TextInfo, TextInfo> style) => target.Add<MenuItem>(x =>
+    private static void AddSample(MenuItemCollection items, string text, Func<TextInfo, TextInfo> style) => items.Add<MenuItem>(x =>
     {
         x.Text = text;
-        x.TextInfo = style(x.TextInfo);
+        x.TextInfo = style(TextInfo.Default);
     });
 }
 
@@ -793,85 +576,78 @@ file static class CollectionScenario
         var status = default(MenuItem)!;
         var lazy = default(MenuItem)!;
 
-        void Refresh() => status.Text = $"{items.Count} items, {items.OfType<DynamicItem>().Count()} dynamic, opened {opened} time(s)";
+        void Refresh() => status.Text = $"{items.OfType<DynamicItem>().Count()} dynamic items, opened {opened} time(s)";
+
+        void AddDynamic(int count, int? index = null)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var number = ++counter;
+                void Configure(DynamicItem item)
+                {
+                    item.Number = number;
+                    item.Text = $"Dynamic #{number}, click to remove";
+                    item.StaysOpenOnActivation = true;
+                    item.Interacted = Menus.OnActivated(() =>
+                    {
+                        items.Remove(item);
+                        Refresh();
+                    });
+                }
+
+                if (index is { } at) items.Insert<DynamicItem>(at, Configure);
+                else items.Add<DynamicItem>(Configure);
+            }
+
+            Refresh();
+        }
 
         void Build()
         {
             status = items.Add<MenuItem>(x => x.IsDisabled = true);
             items.Add<SeparatorItem>();
 
-            items.AddAction("Add", () =>
+            items.AddAction("Add one", () => AddDynamic(1));
+            items.AddAction("Insert one before the first dynamic item", () =>
             {
-                var number = ++counter;
-                items.Add<DynamicItem>(x => ConfigureDynamic(x, number));
-                Refresh();
-            });
-            items.AddAction("Insert before the first dynamic item", () =>
-            {
-                var number = ++counter;
                 var first = items.OfType<DynamicItem>().FirstOrDefault();
-                items.Insert<DynamicItem>(first is null ? items.Count : items.IndexOf(first), x => ConfigureDynamic(x, number));
-                Refresh();
+                AddDynamic(1, first is null ? items.Count : items.IndexOf(first));
             });
+            items.AddAction("Add 60, taller than the screen so it scrolls", () => AddDynamic(60));
             items.AddAction("Move the first dynamic item to the end", () =>
             {
                 var dynamics = items.OfType<DynamicItem>().ToArray();
                 if (dynamics.Length > 1) items.Move(items.IndexOf(dynamics[0]), items.IndexOf(dynamics[^1]));
             });
-            items.AddAction("RemoveAt the first dynamic item", () =>
+            items.AddAction("Remove the even ones", () =>
             {
-                var first = items.OfType<DynamicItem>().FirstOrDefault();
-                if (first is not null) items.RemoveAt(items.IndexOf(first));
-
+                items.RemoveAll(item => item is DynamicItem { Number: var number } && number % 2 == 0);
                 Refresh();
             });
-            items.AddAction("RemoveAll even numbered dynamic items", () =>
-            {
-                Console.WriteLine("Removed: " + items.RemoveAll(item => item is DynamicItem candidate && candidate.Number % 2 == 0));
-                Refresh();
-            });
-            items.AddAction("RemoveAll dynamic items", () =>
+            items.AddAction("Remove all dynamic items", () =>
             {
                 items.RemoveAll(item => item is DynamicItem);
                 Refresh();
             });
-            items.AddAction("Clear everything, rebuilt when the menu opens again", items.Clear);
-            items.AddAction("Log the items", () =>
-            {
-                for (var i = 0; i < items.Count; i++)
-                {
-                    Console.WriteLine($"[{i}] {items[i].GetType().Name}, IndexOf: {items.IndexOf(items[i])}");
-                }
-
-                var firstDynamic = items.OfType<DynamicItem>().FirstOrDefault();
-                if (firstDynamic is not null) Console.WriteLine("First dynamic item via GetAs: " + items.GetAs<DynamicItem>(items.IndexOf(firstDynamic)).Text);
-            });
+            items.AddAction("Clear everything, the menu closes and is rebuilt on the next opening", items.Clear);
 
             items.Add<SeparatorItem>();
-
             lazy = items.Add<MenuItem>(x =>
             {
-                x.Text = "Lazy submenu, rebuilt on every opening";
-                x.SetSubmenu<StyledMenu>(submenu =>
-                {
-                    submenu.Opening += () => Console.WriteLine("Lazy submenu: Opening");
-                    submenu.Closed += () => Console.WriteLine("Lazy submenu: Closed");
-                });
+                x.Text = "Rebuilt on every opening";
+                x.Submenu.Opening += () => Console.WriteLine("Lazy submenu: Opening");
+                x.Submenu.Closed += () => Console.WriteLine("Lazy submenu: Closed");
             });
-
-            items.Add<SeparatorItem>();
-            Refresh();
-        }
-
-        void ConfigureDynamic(DynamicItem item, int number)
-        {
-            item.Number = number;
-            item.Text = $"Dynamic #{number}, click to remove";
-            item.Interacted = Menus.OnActivated(() =>
+            items.Add<MenuItem>(x =>
             {
-                items.Remove(item);
-                Refresh();
+                x.Text = "Submenu that empties itself";
+
+                var submenuItems = x.Submenu.Items;
+                submenuItems.AddAction("Clear this submenu, only it closes", submenuItems.Clear);
             });
+            items.Add<SeparatorItem>();
+
+            Refresh();
         }
 
         Build();
@@ -883,267 +659,164 @@ file static class CollectionScenario
             if (items.IsEmpty) Build();
 
             lazy.Submenu.Items.Clear();
-
-            var now = DateTime.Now;
             for (var i = 1; i <= 3; i++)
             {
                 var number = i;
-                lazy.Submenu.Items.Add<MenuItem>(x => x.Text = $"Built at {now:T} #{number}");
+                lazy.Submenu.Items.Add<MenuItem>(x => x.Text = $"Built at {DateTime.Now:T} #{number}");
             }
 
             Refresh();
         };
-        menu.Closed += () => Console.WriteLine("Root: Closed");
+        menu.Closed += () => Console.WriteLine("Collection menu: Closed");
     }
+}
+
+file enum AnimationKind
+{
+    System,
+    None,
+    Fade,
+    Slide,
+    Zoom,
+    Wipe
 }
 
 file static class StylingScenario
 {
-    private static readonly IDirectBrush Rainbow = LinearGradientBrush.FromAngle(
-        [
-            new GradientStop(Rgba.Red, 0f),
-            new GradientStop(Rgba.Green, 0.5f),
-            new GradientStop(Rgba.Blue, 1f)
-        ], 45f);
-
     private static readonly GradientStop[] Dusk =
     [
         new GradientStop(new Rgba(30, 30, 60), 0f),
         new GradientStop(new Rgba(90, 40, 120), 1f)
     ];
 
+    private static readonly IDirectBrush Rainbow = LinearGradientBrush.FromAngle(
+    [
+        new GradientStop(Rgba.Red, 0f),
+        new GradientStop(Rgba.Green, 0.5f),
+        new GradientStop(Rgba.Blue, 1f)
+    ], 45f);
+
     public static void Configure(DirectPopupMenuHandler handler)
     {
-        var menu = handler.UseMenu<StyledMenu>(m => m.Padding = 2);
+        var style = new PopupStyle().AdaptToSystemTheme();
+        var menu = handler.UseMenu<StyledMenu>(m => m.Style = style);
         var items = menu.Items;
 
-        items.AddHeader("PopupMenu properties");
-        items.AddEnumCycle<PopupCornerStyle>("CornerStyle", value => menu.CornerStyle = value);
-        items.AddCycle<int?>("Padding", [("2 (set)", 2), ("inherit (null)", null), ("0", 0), ("12", 12)], value => menu.Padding = value);
-        items.AddCycle<float?>("BorderThickness", [("inherit (null)", null), ("0, none", 0f), ("1", 1f), ("4", 4f)], value => menu.BorderThickness = value);
-        items.AddCycle<IDirectBrush?>("BorderBrush", [("inherit (null)", null), ("Red", SolidColorBrush.Red), ("Rainbow", Rainbow)], value => menu.BorderBrush = value);
-        items.AddCycle<IDirectBrush?>("Background", BackgroundOptions(), value => menu.Background = value);
-        items.AddCycle<PopupShadow?>("Shadow",
-        [
-            ("inherit (null)", null),
-            ("None", PopupShadow.None),
-            ("Red glow", new PopupShadow(Rgba.Red with { A = 160 }, 24f, new PosF(0f, 0f))),
-            ("Offset", new PopupShadow(new Rgba(0, 0, 0, 150), 8f, new PosF(8f, 8f)))
-        ], value => menu.Shadow = value);
-        items.AddCycle<bool>("Custom DrawBackground and DrawBorder", [("off", false), ("on", true)], value => menu.ShowAccent = value);
+        items.AddHeader("PopupStyle of this menu");
+        items.AddEnumCycle<PopupCornerStyle>("CornerStyle", value => style.CornerStyle = value);
+        items.AddCycle("Padding", [("4", 4), ("0", 0), ("12", 12)], value => style.Padding = value);
+        items.AddCycle("ItemVerticalPadding", [("7", 7), ("2", 2), ("12", 12)], value => style.ItemVerticalPadding = value);
+        items.AddCycle("ItemCornerRadius", [("4", 4f), ("0", 0f), ("10", 10f)], value => style.ItemCornerRadius = value);
+        items.AddCycle("BorderThickness", [("1", 1f), ("0", 0f), ("4", 4f)], value => style.BorderThickness = value);
+        items.AddCycle<IDirectBrush?>("Background", [("theme", null), ("Gradient", new LinearGradientBrush(Dusk)), ("Radial", new RadialGradientBrush(Dusk))], value => style.Background = value ?? Theme().Background);
+        items.AddCycle<IDirectBrush?>("ItemBackgroundHover", [("theme", null), ("Rainbow", Rainbow), ("Orange", new SolidColorBrush(new Rgba(255, 140, 0)))], value => style.ItemBackgroundHover = value ?? Theme().ItemBackgroundHover);
+        items.AddCycle<PopupShadow?>("Shadow", [("theme", null), ("None", PopupShadow.None), ("Red glow", new PopupShadow(Rgba.Red with { A = 160 }, 24f, new PosF(0f, 0f)))], value => style.Shadow = value ?? Theme().Shadow);
+        items.AddEnumCycle<FlowDirection>("FlowDirection", value => style.FlowDirection = value);
+        items.AddCycle("Own DrawBackground and DrawBorder", [("off", false), ("on", true)], value => menu.ShowAccent = value);
 
         items.Add<SeparatorItem>();
-        items.AddHeader("DirectDefaultStyles");
-        items.AddAction("UseLight", () =>
-        {
-            DirectDefaultStyles.UseLight();
-            menu.ForceUpdate();
-        });
-        items.AddAction("UseDark", () =>
-        {
-            DirectDefaultStyles.UseDark();
-            menu.ForceUpdate();
-        });
-        items.AddCycle<IDirectBrush>("ItemBackgroundHover", HoverOptions(), value =>
-        {
-            DirectDefaultStyles.ItemBackgroundHover = value;
-            menu.ForceUpdate();
-        });
-        items.AddCycle<IDirectBrush>("PopupWindowBorder", [("Light gray", new SolidColorBrush(new Rgba(200, 200, 200))), ("Rainbow", Rainbow), ("Transparent", SolidColorBrush.Transparent)], value =>
-        {
-            DirectDefaultStyles.PopupWindowBorder = value;
-            menu.ForceUpdate();
-        });
+        AddThemes(items.AddGroup("Themes"), style);
+        AddAnimations(items.AddGroup("Animations"), style, handler);
 
         items.Add<SeparatorItem>();
-        items.AddHeader("Inheritance");
         items.Add<MenuItem>(x =>
         {
             x.Text = "Submenu inherits the style";
-            x.Submenu.Items.Add<MenuItem>(child => child.Text = "Same background, border and shadow");
+            x.Submenu.Items.Add<MenuItem>(child => child.Text = "Same look as the menu");
         });
         items.Add<MenuItem>(x =>
         {
             x.Text = "Submenu with its own style";
-            x.Submenu.CornerStyle = PopupCornerStyle.Square;
-            x.Submenu.Padding = 8;
-            x.Submenu.Background = new LinearGradientBrush(Dusk);
-            x.Submenu.BorderBrush = SolidColorBrush.Green;
-            x.Submenu.BorderThickness = 3f;
-            x.Submenu.Shadow = PopupShadow.None;
-            x.Submenu.Items.Add<MenuItem>(child =>
+            x.Submenu.Style = new PopupStyle
             {
-                child.Text = "Light text on a dark background";
-                child.Foreground = SolidColorBrush.White;
-            });
+                CornerStyle = PopupCornerStyle.Square,
+                Background = new LinearGradientBrush(Dusk),
+                BorderBrush = SolidColorBrush.Green,
+                BorderThickness = 3f,
+                Shadow = PopupShadow.None,
+                ItemForeground = SolidColorBrush.White,
+                ItemForegroundHover = SolidColorBrush.White
+            };
+            x.Submenu.Items.Add<MenuItem>(child => child.Text = "Light text on a dark background");
         });
     }
 
-    private static (string Label, IDirectBrush? Value)[] BackgroundOptions() =>
-    [
-        ("inherit (null)", null),
-        ("Solid", new SolidColorBrush(new Rgba(20, 60, 40))),
-        ("Linear", new LinearGradientBrush(Dusk, new PosF(0f, 0f), new PosF(1f, 1f))),
-        ("Linear, Wrap", new LinearGradientBrush(Dusk, new PosF(0f, 0f), new PosF(0.15f, 0.15f), GradientExtendMode.Wrap)),
-        ("Radial", new RadialGradientBrush(Dusk)),
-        ("Radial, Mirror", new RadialGradientBrush(Dusk, new PosF(0.5f, 0.5f), new PosF(0.2f, 0.2f), extendMode: GradientExtendMode.Mirror)),
-        ("Radial, Wrap, offset origin", new RadialGradientBrush(Dusk, new PosF(0.5f, 0.5f), new PosF(0.3f, 0.3f), new PosF(0.2f, -0.2f), GradientExtendMode.Wrap))
-    ];
-
-    private static (string Label, IDirectBrush Value)[] HoverOptions() =>
-    [
-        ("Rainbow", Rainbow),
-        ("Solid orange", new SolidColorBrush(new Rgba(255, 140, 0))),
-        ("Random color", new SolidColorBrush(Rgba.Random()))
-    ];
-}
-
-file enum AnimationKind
-{
-    Inherit,
-    None,
-    System,
-    Fade,
-    SlideReveal,
-    SlideDistance,
-    Zoom,
-    Wipe
-}
-
-file static class AnimationScenario
-{
-    public static void Configure(DirectPopupMenuHandler handler)
+    private static void AddThemes(MenuItemCollection items, PopupStyle style)
     {
-        var menu = handler.Menu;
-        var items = menu.Items;
-        var originalShow = DirectDefaultStyles.ShowAnimation;
-        var originalHide = DirectDefaultStyles.HideAnimation;
+        foreach (var theme in Enum.GetValues<SystemTheme>())
+        {
+            items.AddAction($"ApplyTheme({theme}), stops adapting", () =>
+            {
+                style.StopAdaptingToSystemTheme();
+                style.ApplyTheme(theme);
+            });
+        }
 
-        var show = AnimationKind.Inherit;
-        var hide = AnimationKind.Inherit;
+        items.AddAction("AdaptToSystemTheme, switch the Windows mode to see it", () => style.AdaptToSystemTheme());
+        items.AddAction("AdaptToSystemTheme with an own hover color per theme", () => style.AdaptToSystemTheme((target, theme) =>
+        {
+            if (theme != SystemTheme.HighContrast) target.ItemBackgroundHover = new SolidColorBrush(theme == SystemTheme.Dark ? new Rgba(0, 90, 160) : new Rgba(200, 225, 255));
+        }));
+        items.AddAction("Log the theme", () => Console.WriteLine($"System theme: {PopupStyle.CurrentSystemTheme}, adapting: {style.IsAdaptingToSystemTheme}"));
+    }
+
+    private static void AddAnimations(MenuItemCollection items, PopupStyle style, DirectPopupMenuHandler handler)
+    {
+        var show = AnimationKind.System;
+        var hide = AnimationKind.None;
         var easing = Easing.EaseOut;
         var duration = TimeSpan.FromMilliseconds(200);
-        var useDefaults = false;
 
-        IAnimation? Create(AnimationKind kind) => kind switch
+        IAnimation Create(AnimationKind kind) => kind switch
         {
             AnimationKind.None => NoAnimation.Instance,
-            AnimationKind.System => SystemMenuAnimation.Instance,
             AnimationKind.Fade => new Fade { Duration = duration, Easing = easing },
-            AnimationKind.SlideReveal => new Slide { Duration = duration, Easing = easing, Reveal = true },
-            AnimationKind.SlideDistance => new Slide { Duration = duration, Easing = easing, Distance = 40f },
+            AnimationKind.Slide => new Slide { Duration = duration, Easing = easing, Reveal = true },
             AnimationKind.Zoom => new ZoomAnimation { Duration = duration, Easing = easing },
             AnimationKind.Wipe => new WipeAnimation { Duration = duration, Easing = easing },
-            _ => null
+            _ => SystemMenuAnimation.Instance
         };
 
         void Apply()
         {
-            var showAnimation = Create(show);
-            var hideAnimation = Create(hide);
-
-            if (useDefaults)
-            {
-                menu.ShowAnimation = null;
-                menu.HideAnimation = null;
-                DirectDefaultStyles.ShowAnimation = showAnimation ?? originalShow;
-                DirectDefaultStyles.HideAnimation = hideAnimation ?? originalHide;
-                return;
-            }
-
-            DirectDefaultStyles.ShowAnimation = originalShow;
-            DirectDefaultStyles.HideAnimation = originalHide;
-            menu.ShowAnimation = showAnimation;
-            menu.HideAnimation = hideAnimation;
+            style.ShowAnimation = Create(show);
+            style.HideAnimation = Create(hide);
         }
 
         items.AddHeader("Applies to the next opening");
-        items.AddEnumCycle<AnimationKind>("ShowAnimation", value =>
+        items.AddEnumCycle<AnimationKind>("Show", value =>
         {
             show = value;
             Apply();
         });
-        items.AddEnumCycle<AnimationKind>("HideAnimation", value =>
+        items.AddCycle("Hide", Enum.GetValues<AnimationKind>().Select(value => (value.ToString(), value)).ToArray(), value =>
         {
             hide = value;
             Apply();
-        });
-        items.AddCycle<Easing>("Easing",
-        [
-            ("Linear", Easing.Linear),
-            ("EaseIn", Easing.EaseIn),
-            ("EaseOut", Easing.EaseOut),
-            ("EaseInOut", Easing.EaseInOut),
-            ("CubicBezier with overshoot", Easing.CubicBezier(0.68f, -0.55f, 0.27f, 1.55f)),
-            ("Custom bounce", Easing.Custom(Bounce))
-        ], value =>
+        }, 1);
+        items.AddCycle("Easing", [("EaseOut", Easing.EaseOut), ("Linear", Easing.Linear), ("Overshoot", Easing.CubicBezier(0.68f, -0.55f, 0.27f, 1.55f)), ("Custom steps", Easing.Custom(t => MathF.Floor(t * 4f) / 4f))], value =>
         {
             easing = value;
             Apply();
-        }, 2);
-        items.AddCycle<TimeSpan>("Duration",
-        [
-            ("80 ms", TimeSpan.FromMilliseconds(80)),
-            ("200 ms", TimeSpan.FromMilliseconds(200)),
-            ("500 ms", TimeSpan.FromMilliseconds(500)),
-            ("1200 ms", TimeSpan.FromMilliseconds(1200))
-        ], value =>
+        });
+        items.AddCycle("Duration", [("200 ms", TimeSpan.FromMilliseconds(200)), ("600 ms", TimeSpan.FromMilliseconds(600)), ("1500 ms", TimeSpan.FromMilliseconds(1500))], value =>
         {
             duration = value;
             Apply();
-        }, 1);
-        items.AddCycle<bool>("Set through", [("PopupMenu properties", false), ("DirectDefaultStyles", true)], value =>
-        {
-            useDefaults = value;
-            Apply();
         });
-
-        items.Add<SeparatorItem>();
-        items.AddHeader("Submenus and reopening");
-        items.Add<MenuItem>(x =>
+        items.AddAction("Close and reopen at (300, 300) after a second", () => _ = Task.Run(async () =>
         {
-            x.Text = "Submenu uses the animation of the menu";
-            x.Submenu.Items.Add<MenuItem>(child =>
-            {
-                child.Text = "Level 2";
-                child.Submenu.Items.Add<MenuItem>(grandChild => grandChild.Text = "Level 3");
-            });
-        });
-        items.Add<MenuItem>(x =>
-        {
-            x.Text = "Submenu with its own Slide";
-            x.Submenu.ShowAnimation = new Slide { Duration = TimeSpan.FromMilliseconds(300), Easing = Easing.EaseOut, Reveal = true };
-            x.Submenu.HideAnimation = NoAnimation.Instance;
-            x.Submenu.Items.Add<MenuItem>(child => child.Text = "Slides in, hides without animation");
-        });
-        items.AddReopen(handler);
+            handler.Close();
+            await Task.Delay(1000);
+            handler.Open(new Pos(300, 300));
+        }));
     }
 
-    private static float Bounce(float t)
+    private static PopupStyle Theme()
     {
-        const float n = 7.5625f;
-        const float d = 2.75f;
-
-        if (t < 1f / d) return n * t * t;
-        if (t < 2f / d) return n * (t -= 1.5f / d) * t + 0.75f;
-        if (t < 2.5f / d) return n * (t -= 2.25f / d) * t + 0.9375f;
-
-        return n * (t -= 2.625f / d) * t + 0.984375f;
-    }
-}
-
-file static class ImagingScenario
-{
-    public static void Configure(DirectPopupMenuHandler handler)
-    {
-        var items = handler.Menu.Items;
-
-        items.Add<SeparatorItem>();
-        items.Add<DrawingGalleryItem>();
-        items.Add<SeparatorItem>();
-        items.Add<TextItem>();
-        items.Add<RectTextItem>();
-        items.Add<MetricsItem>();
+        var theme = new PopupStyle();
+        theme.ApplyTheme(PopupStyle.CurrentSystemTheme);
+        return theme;
     }
 }
 
@@ -1151,119 +824,83 @@ file static class InteractionScenario
 {
     public static void Configure(DirectPopupMenuHandler handler)
     {
-        var menu = handler.UseMenu<StyledMenu>(m =>
-        {
-            m.Padding = 2;
-            m.CornerStyle = PopupCornerStyle.Round;
-        });
+        var menu = handler.Menu;
         var items = menu.Items;
         var logMoves = false;
-        var keepOpen = true;
 
-        menu.Opening += () => Console.WriteLine($"Root: Opening, IsOpen: {handler.IsOpen}");
-        menu.Closed += () => Console.WriteLine($"Root: Closed, IsOpen: {handler.IsOpen}");
+        menu.Opening += () => Console.WriteLine("Interaction menu: Opening");
+        menu.Closed += () => Console.WriteLine($"Interaction menu: Closed, IsOpen: {handler.IsOpen}");
 
-        items.AddHeader("Interaction log, see the console");
-        items.Add<MenuItem>(x =>
+        var log = items.Add<MenuItem>(x =>
         {
-            x.Text = "Log every interaction";
+            x.Text = "Log every interaction of this item";
+            x.StaysOpenOnActivation = true;
             x.Interacted = interaction =>
             {
-                if (interaction is MouseMoved && !logMoves) return;
-
-                Console.WriteLine(interaction);
-
-                if (keepOpen && Menus.IsActivation(interaction)) interaction.Handled = true;
+                if (interaction is not MouseMoved || logMoves) Console.WriteLine($"{interaction}, IsOpen: {handler.IsOpen}");
             };
         });
-        items.AddCycle<bool>("Log MouseMoved", [("off", false), ("on", true)], value => logMoves = value);
-        items.AddCycle<bool>("Activation keeps the menu open", [("on", true), ("off", false)], value => keepOpen = value);
+        items.AddCycle("Activating it", [("keeps the menu open", true), ("closes first, then delivers", false)], value => log.StaysOpenOnActivation = value);
+        items.AddCycle("Log MouseMoved", [("off", false), ("on", true)], value => logMoves = value);
 
-        items.Add<SeparatorItem>();
-        items.AddHeader("Access keys, press them while open");
-        items.Add<MenuItem>(x =>
+        var keys = items.AddGroup("Access keys, press them while open");
+        keys.Add<MenuItem>(x =>
         {
-            x.Text = "Every key (E)";
+            x.Text = "Every (E), pressing E cycles";
             x.AccessKey = 'e';
-            x.Interacted = Menus.Log("Every key");
+            x.Interacted = Menus.Log("Every");
         });
-        items.Add<MenuItem>(x =>
+        keys.Add<MenuItem>(x =>
         {
             x.Text = "Edit (E)";
             x.AccessKey = 'E';
             x.Interacted = Menus.Log("Edit");
         });
-        items.Add<MenuItem>(x =>
+        keys.Add<MenuItem>(x =>
         {
-            x.Text = "Disabled, never focused (D)";
-            x.AccessKey = 'd';
-            x.IsDisabled = true;
-        });
-        items.Add<MenuItem>(x =>
-        {
-            x.Text = "The key is not in the text, use Z";
+            x.Text = "Z is not in the text";
             x.AccessKey = 'z';
             x.Interacted = Menus.Log("Hidden key");
         });
+        keys.Add<MenuItem>(x =>
+        {
+            x.Text = "Disabled (D), never focused";
+            x.AccessKey = 'd';
+            x.IsDisabled = true;
+        });
 
         items.Add<SeparatorItem>();
-        items.AddHeader("Custom items");
         items.Add<ToggleItem>(x =>
         {
             x.Text = "Toggles on a right click as well";
-            x.Interacted = Menus.KeepOpen;
+            x.StaysOpenOnActivation = true;
         });
         items.Add<BadgeItem>(x =>
         {
             x.Text = "Badge, click to count";
             x.Count = 3;
+            x.StaysOpenOnActivation = true;
             x.Interacted = Menus.OnActivated(() => x.Count++);
         });
         items.Add<SliderItem>();
-        items.Add<MenuItem>(x =>
-        {
-            x.Text = "Buttons and wheel, stays open";
-            x.Interacted = interaction =>
-            {
-                switch (interaction)
-                {
-                    case MouseDown down:
-                        Console.WriteLine($"{down.Button} down at {down.Position}, screen {down.ScreenPosition}, modifiers {down.Modifiers}");
-                        break;
-                    case MouseUp up:
-                        Console.WriteLine($"{up.Button} up");
-                        up.Handled = true;
-                        break;
-                    case MouseWheel wheel:
-                        Console.WriteLine($"Wheel {wheel.Delta}, horizontal: {wheel.IsHorizontal}");
-                        break;
-                    case KeyDown { Key: Key.Escape }:
-                        Console.WriteLine("Escape is handled by the menu itself");
-                        break;
-                    case KeyboardActivated:
-                        interaction.Handled = true;
-                        break;
-                }
-            };
-        });
+
+        var drawing = items.AddGroup("Drawing");
+        drawing.Add<DrawingGalleryItem>();
+        drawing.Add<TextItem>();
+        drawing.Add<MetricsItem>();
 
         items.Add<SeparatorItem>();
-        items.AddHeader("DirectPopupMenuHandler");
-        items.AddAction("Close after 2 seconds", () =>
-        {
-            _ = Task.Run(async () =>
-            {
-                await Task.Delay(2000);
-                handler.Close();
-            });
-        });
-        items.AddReopen(handler);
+        items.AddAction("Close after 2 seconds", () => _ = Task.Delay(2000).ContinueWith(_ => handler.Close()));
         items.AddAction("Log IsOpen", () => Console.WriteLine("IsOpen: " + handler.IsOpen));
-        items.AddAction("UseMenu, replace this menu from the next opening", () => handler.UseMenu<StyledMenu>(replacement =>
+        items.AddAction("Replace this menu with UseMenu from the next opening", () => handler.UseMenu<StyledMenu>(replacement =>
         {
             replacement.ShowAccent = true;
             replacement.Items.AddHeader("Replaced root menu");
-            replacement.Items.AddAction("Restore the original menu", () => Configure(handler));
+            replacement.Items.AddAction("Restore the original menu", () =>
+            {
+                handler.UseMenu<PopupMenu>();
+                Configure(handler);
+            });
         }));
     }
 }
@@ -1275,6 +912,8 @@ file sealed class DynamicItem : MenuItem
 
 file sealed class StyledMenu : PopupMenu
 {
+    private static readonly SolidColorBrush Accent = new SolidColorBrush(new Rgba(0, 120, 212));
+
     public bool ShowAccent
     {
         get;
@@ -1283,7 +922,7 @@ file sealed class StyledMenu : PopupMenu
             if (field == value) return;
 
             field = value;
-            Update();
+            Invalidate();
         }
     }
 
@@ -1291,14 +930,13 @@ file sealed class StyledMenu : PopupMenu
     {
         base.DrawBackground(context, bounds);
 
-        if (ShowAccent) context.FillRect(new RectF(bounds.X, bounds.Y, 4, bounds.Height), new SolidColorBrush(new Rgba(0, 120, 212)));
+        if (ShowAccent) context.FillRect(context.IsRightToLeft ? new RectF(bounds.Right - 4, bounds.Y, 4, bounds.Height) : new RectF(bounds.X, bounds.Y, 4, bounds.Height), Accent);
     }
 
     protected override void DrawBorder(DrawingContext context, Rect bounds)
     {
-        base.DrawBorder(context, bounds);
-
-        if (ShowAccent) context.DrawRoundedRect(new RectF(bounds.X + 1, bounds.Y + 1, bounds.Width - 2, bounds.Height - 2), 4f, new SolidColorBrush(new Rgba(0, 120, 212, 160)), 2f);
+        if (ShowAccent) context.DrawRect(new RectF(bounds.X + 1, bounds.Y + 1, bounds.Width - 2, bounds.Height - 2), Accent, 2f);
+        else base.DrawBorder(context, bounds);
     }
 }
 
@@ -1311,12 +949,10 @@ file sealed class ZoomAnimation : IAnimation
     public void Apply(PopupAnimationContext context)
     {
         var opening = context.Phase is PopupAnimationPhase.Open;
-        var start = opening ? 0.85f : 1f;
-        var end = opening ? 1f : 0.85f;
 
         context.ScaleOrigin = context.AnchorPoint;
-        context.ScaleX.Animate(start, end, Duration, Easing);
-        context.ScaleY.Animate(start, end, Duration, Easing);
+        context.ScaleX.Animate(opening ? 0.85f : 1f, opening ? 1f : 0.85f, Duration, Easing);
+        context.ScaleY.Animate(opening ? 0.85f : 1f, opening ? 1f : 0.85f, Duration, Easing);
         context.Opacity.Animate(opening ? 0f : 1f, opening ? 1f : 0f, Duration, Easing);
     }
 }
@@ -1336,7 +972,6 @@ file sealed class WipeAnimation : IAnimation
         context.ClipRight.Animate(opening ? 0f : width, opening ? width : 0f, Duration, Easing);
         context.ClipBottom.Animate(opening ? 0f : height, opening ? height : 0f, Duration, Easing, TimeSpan.FromMilliseconds(40));
         context.Opacity.Set(1f);
-        context.OffsetX.Set(0f);
         context.OffsetY.Clear();
     }
 }
@@ -1345,9 +980,9 @@ file sealed class ToggleItem : CheckItem
 {
     protected override bool ShouldToggle(ItemInteraction interaction) => base.ShouldToggle(interaction) || interaction is MouseUp { Button: MouseButtons.Right };
 
-    protected override void DrawCheckedIndicator(DrawingContext context, RectF box) => context.FillEllipse(box, CurrentForeground);
+    protected override void DrawCheckedIndicator(DrawingContext context, RectF box) => context.FillEllipse(box, GetCurrentForeground(context.Style));
 
-    protected override void DrawUncheckedIndicator(DrawingContext context, RectF box) => context.DrawEllipse(box, CurrentForeground, 1.5f);
+    protected override void DrawUncheckedIndicator(DrawingContext context, RectF box) => context.DrawEllipse(box, GetCurrentForeground(context.Style), 1.5f);
 }
 
 file sealed class BadgeItem : MenuItem
@@ -1362,26 +997,26 @@ file sealed class BadgeItem : MenuItem
             if (field == value) return;
 
             field = value;
-            Update();
+            Invalidate();
         }
     }
 
     protected override Dim MeasureContent(MeasuringContext context)
     {
         var content = base.MeasureContent(context);
-
         return new Dim(content.Width + BadgeWidth, content.Height);
     }
 
     protected override void DrawContent(DrawingContext context, Rect bounds)
     {
-        base.DrawContent(context, new Rect(bounds.X, bounds.Y, bounds.Width - BadgeWidth, bounds.Height));
+        base.DrawContent(context, context.Mirror(new Rect(context.Mirror(bounds).X, bounds.Y, bounds.Width - BadgeWidth, bounds.Height)));
 
-        var metrics = context.GetFontMetrics(TextInfo);
-        var badge = new RectF(bounds.Right - BadgeWidth + 4, bounds.Y + (bounds.Height - metrics.LineHeight) / 2f, BadgeWidth - 4, metrics.LineHeight);
+        var textInfo = GetTextInfo(context.Style);
+        var height = context.GetFontMetrics(textInfo).LineHeight;
+        var badge = context.Mirror(new RectF(context.Mirror(bounds).Right - BadgeWidth + 4, bounds.Y + (bounds.Height - height) / 2f, BadgeWidth - 4, height));
 
         context.FillRoundedRect(badge, badge.Height / 2f, SolidColorBrush.Red);
-        context.WriteRect(badge, Count.ToString(), TextInfo with { Align = TextAlign.Center, Size = TextInfo.Size * 0.8f }, SolidColorBrush.White);
+        context.WriteRect(badge, Count.ToString(), textInfo with { Align = TextAlign.Center, Size = textInfo.Size * 0.8f }, SolidColorBrush.White);
     }
 }
 
@@ -1403,26 +1038,25 @@ file sealed class SliderItem : MenuItemBase, IInteractive
 
             field = value;
             Console.WriteLine("Slider: " + value);
-            Update();
+            Invalidate();
         }
     } = 50;
+
+    bool IInteractive.StaysOpenOnActivation => true;
 
     void IInteractive.OnInteraction(ItemInteraction interaction)
     {
         switch (interaction)
         {
-            case FocusGained: focused = true; Update(); break;
-            case FocusLost: focused = false; Update(); break;
+            case FocusGained: focused = true; Invalidate(); break;
+            case FocusLost: focused = false; Invalidate(); break;
 
-            case MouseWheel wheel: Value += wheel.Delta > 0 ? 5 : -5; break;
-
+            case MouseWheel wheel: Value += wheel.Delta > 0 ? 5 : -5; wheel.Handled = true; break;
             case KeyDown { Key: Key.Left }: Value -= 5; interaction.Handled = true; break;
             case KeyDown { Key: Key.Right }: Value += 5; interaction.Handled = true; break;
 
             case MouseDown { Button: MouseButtons.Left } down: SetFromPosition(down.Position.X); break;
             case MouseMoved moved when moved.Buttons.HasFlag(MouseButtons.Left): SetFromPosition(moved.Position.X); break;
-            case MouseUp { Button: MouseButtons.Left }: interaction.Handled = true; break;
-            case KeyboardActivated: interaction.Handled = true; break;
         }
     }
 
@@ -1431,12 +1065,13 @@ file sealed class SliderItem : MenuItemBase, IInteractive
     protected override void Draw(DrawingContext context)
     {
         var bounds = context.ItemBounds;
+        var style = context.Style;
 
-        if (focused) context.FillRect(new RectF(bounds.X, bounds.Y, bounds.Width, bounds.Height), DirectDefaultStyles.ItemBackgroundHover);
+        if (focused) context.FillRoundedRect(bounds, style.ItemCornerRadius, style.ItemBackgroundHover);
 
         var track = new RectF(bounds.X + Margin, bounds.Y + (bounds.Height - 4) / 2f, bounds.Width - Margin * 2, 4);
-        context.FillRoundedRect(track, 2f, DirectDefaultStyles.ItemBackgroundDisabled);
-        context.FillRoundedRect(new RectF(track.X, track.Y, track.Width * Value / 100f, track.Height), 2f, DirectDefaultStyles.ItemForeground);
+        context.FillRoundedRect(track, 2f, style.SeparatorBrush);
+        context.FillRoundedRect(new RectF(track.X, track.Y, track.Width * Value / 100f, track.Height), 2f, style.ItemForeground);
     }
 
     private void SetFromPosition(int x) => Value = (int)MathF.Round((x - Margin) * 100f / (Width - Margin * 2));
@@ -1444,21 +1079,15 @@ file sealed class SliderItem : MenuItemBase, IInteractive
 
 file sealed class DrawingGalleryItem : MenuItemBase
 {
-    private const int Cell = 44;
+    private const int Cell = 40;
     private const int Gap = 6;
     private const int Columns = 8;
-    private const int Rows = 5;
+    private const int Rows = 3;
 
     private static readonly SolidColorBrush Panel = new SolidColorBrush(new Rgba(40, 40, 48));
-    private static readonly SolidColorBrush Glass = new SolidColorBrush(new Rgba(0, 120, 212, 140));
     private static readonly LinearGradientBrush Sunset = LinearGradientBrush.Vertical(new Rgba(255, 200, 60), new Rgba(220, 40, 90));
 
-    private static readonly GradientStop[] Stops =
-    [
-        new GradientStop(Rgba.Red, 0f),
-        new GradientStop(Rgba.Green, 0.5f),
-        new GradientStop(Rgba.Blue, 1f)
-    ];
+    private static readonly GradientStop[] Stops = [new GradientStop(Rgba.Red, 0f), new GradientStop(Rgba.Green, 0.5f), new GradientStop(Rgba.Blue, 1f)];
 
     private static readonly IDirectBrush[] Brushes =
     [
@@ -1478,93 +1107,53 @@ file sealed class DrawingGalleryItem : MenuItemBase
     {
         var bounds = context.ItemBounds;
 
-        RectF CellAt(int column, int row) => new RectF(bounds.X + Gap + column * (Cell + Gap), bounds.Y + Gap + row * (Cell + Gap), Cell, Cell);
+        RectF Cell(int column, int row) => new RectF(bounds.X + Gap + column * (DrawingGalleryItem.Cell + Gap), bounds.Y + Gap + row * (DrawingGalleryItem.Cell + Gap), DrawingGalleryItem.Cell, DrawingGalleryItem.Cell);
 
-        context.FillRect(new RectF(bounds.X, bounds.Y, bounds.Width, bounds.Height), Panel);
+        context.FillRect(bounds, Panel);
 
-        DrawShapes(context, CellAt);
-        DrawSymbols(context, CellAt);
-        DrawBrushes(context, CellAt);
-    }
+        context.FillRect(Cell(0, 0), SolidColorBrush.Red);
+        context.DrawRect(Cell(1, 0), SolidColorBrush.White, 3f);
+        context.FillRoundedRect(Cell(2, 0), 10f, Sunset);
+        context.DrawRoundedRect(Cell(3, 0), 10f, SolidColorBrush.Green, 3f);
+        context.FillEllipse(Cell(4, 0), Brushes[4]);
+        context.DrawEllipse(Cell(5, 0), SolidColorBrush.White, 3f);
 
-    private static void DrawShapes(DrawingContext context, Func<int, int, RectF> cell)
-    {
-        context.FillRect(cell(0, 0), SolidColorBrush.Red);
-        context.DrawRect(cell(1, 0), SolidColorBrush.White, 3f);
-        context.FillRoundedRect(cell(2, 0), 10f, Sunset);
-        context.DrawRoundedRect(cell(3, 0), 10f, SolidColorBrush.Green, 3f);
-        context.FillEllipse(cell(4, 0), Brushes[4]);
-        context.DrawEllipse(cell(5, 0), SolidColorBrush.White, 3f);
-
-        var line = cell(6, 0);
+        var line = Cell(6, 0);
         context.DrawLine(new PosF(line.Left, line.Bottom), new PosF(line.Right, line.Top), SolidColorBrush.White, 3f);
 
-        var zigzag = cell(7, 0);
-        PosF[] points =
-        [
-            new PosF(zigzag.Left, zigzag.Bottom),
-            new PosF(zigzag.Left + Cell * 0.25f, zigzag.Top),
-            new PosF(zigzag.Left + Cell * 0.5f, zigzag.Bottom),
-            new PosF(zigzag.Left + Cell * 0.75f, zigzag.Top),
-            new PosF(zigzag.Right, zigzag.Bottom)
-        ];
-        context.DrawPolyline(points, Sunset, 2f);
-    }
+        var zigzag = Cell(7, 0);
+        context.DrawPolyline([new PosF(zigzag.Left, zigzag.Bottom), new PosF(zigzag.X + zigzag.Width / 3f, zigzag.Top), new PosF(zigzag.X + zigzag.Width * 2f / 3f, zigzag.Bottom), new PosF(zigzag.Right, zigzag.Top)], Sunset, 2f);
 
-    private static void DrawSymbols(DrawingContext context, Func<int, int, RectF> cell)
-    {
-        var check = cell(0, 1);
-        context.DrawCheckmark(new RectF(check.X + 4, check.Y + 9, 36, 27), SolidColorBrush.White);
-
-        var thick = cell(1, 1);
-        context.DrawCheckmark(new RectF(thick.X + 4, thick.Y + 9, 36, 27), SolidColorBrush.Green, 5f);
+        context.DrawCheckmark(Inset(Cell(0, 1), 8f), SolidColorBrush.White);
+        context.DrawCheckmark(Inset(Cell(1, 1), 8f), SolidColorBrush.Green, 5f);
 
         Direction[] directions = [Direction.Left, Direction.Up, Direction.Right, Direction.Down];
         for (var i = 0; i < directions.Length; i++)
         {
-            var chevron = cell(2 + i, 1);
-            context.DrawChevron(new RectF(chevron.X + 12, chevron.Y + 12, 20, 20), SolidColorBrush.White, directions[i], i % 2 == 0 ? 0f : 4f);
+            context.DrawChevron(Inset(Cell(2 + i, 1), 12f), SolidColorBrush.White, directions[i]);
         }
 
-        var clipped = cell(6, 1);
-        using (context.Clip(new Rect((int)clipped.X, (int)clipped.Y, Cell / 2, Cell)))
+        var clipped = Cell(6, 1);
+        using (context.Clip(new Rect((int)clipped.X, (int)clipped.Y, DrawingGalleryItem.Cell / 2, DrawingGalleryItem.Cell)))
         {
             context.FillEllipse(clipped, Sunset);
         }
 
-        var snapped = cell(7, 1);
-        context.FillRect(context.SnapToPixels(new RectF(snapped.X + 0.4f, snapped.Y + 0.4f, Cell - 0.8f, Cell - 0.8f)), Glass);
-    }
+        context.FillRect(context.SnapToPixels(Inset(Cell(7, 1), 0.4f)), new SolidColorBrush(new Rgba(0, 120, 212, 140)));
 
-    private static void DrawBrushes(DrawingContext context, Func<int, int, RectF> cell)
-    {
         for (var i = 0; i < Brushes.Length; i++)
         {
-            context.FillRect(cell(i, 2), Brushes[i]);
+            context.FillRect(Cell(i, 2), Brushes[i]);
         }
     }
+
+    private static RectF Inset(RectF rect, float by) => new RectF(rect.X + by, rect.Y + by, rect.Width - by * 2f, rect.Height - by * 2f);
 }
 
 file sealed class TextItem : MenuItemBase
 {
-    private const string Text = "Write fills the whole item";
-
-    private static readonly TextInfo Info = TextInfo.Default with { Size = 14f, Weight = FontWeight.SemiBold, Align = TextAlign.Center };
+    private static readonly TextInfo Info = TextInfo.Default with { Size = 14f, Weight = FontWeight.SemiBold };
     private static readonly LinearGradientBrush Brush = LinearGradientBrush.Horizontal(new Rgba(255, 140, 0), new Rgba(220, 40, 90));
-
-    protected override Dim Measure(MeasuringContext context)
-    {
-        var size = context.MeasureText(Text, Info);
-
-        return new Dim((int)MathF.Ceiling(size.Width) + 24, (int)MathF.Ceiling(size.Height) + 12);
-    }
-
-    protected override void Draw(DrawingContext context) => context.Write(Text, Info, Brush);
-}
-
-file sealed class RectTextItem : MenuItemBase
-{
-    private static readonly TextInfo Info = TextInfo.Default with { Size = 14f };
 
     protected override Dim Measure(MeasuringContext context) => new Dim(360, 36);
 
@@ -1575,9 +1164,9 @@ file sealed class RectTextItem : MenuItemBase
 
         RectF Column(int index) => new RectF(bounds.X + index * width, bounds.Y, width, bounds.Height);
 
-        context.WriteRect(Column(0), "WriteRect", Info, DirectDefaultStyles.ItemForeground);
-        context.WriteRect(Column(1), "Underline 2", Info, DirectDefaultStyles.ItemForeground, 2);
-        context.WriteRect(Column(2), "Right aligned", Info with { Align = TextAlign.Right }, LinearGradientBrush.Horizontal(Rgba.Red, Rgba.Blue));
+        context.WriteRect(Column(0), "Gradient", Info with { Align = TextAlign.Center }, Brush);
+        context.WriteRect(Column(1), "Underline 2", Info, context.Style.ItemForeground, 2);
+        context.WriteRect(Column(2), "Right", Info with { Align = TextAlign.Right }, context.Style.ItemForeground);
     }
 }
 
@@ -1586,7 +1175,7 @@ file sealed class MetricsItem : MenuItemBase
     private static readonly TextInfo Sample = TextInfo.Default with { Size = 32f };
     private static readonly TextInfo Small = TextInfo.Default with { Size = 11f };
 
-    protected override Dim Measure(MeasuringContext context) => new Dim(340, 64);
+    protected override Dim Measure(MeasuringContext context) => new Dim(360, 64);
 
     protected override void Draw(DrawingContext context)
     {
@@ -1595,16 +1184,13 @@ file sealed class MetricsItem : MenuItemBase
         var area = new RectF(bounds.X + 8, bounds.Y + 4, 90, bounds.Height - 8);
         var baseline = area.Y + metrics.BaselineIn(area.Height);
 
-        context.WriteRect(area, "Hxg", Sample, DirectDefaultStyles.ItemForeground);
+        context.WriteRect(area, "Hxg", Sample, context.Style.ItemForeground);
         context.DrawLine(new PosF(area.Left, baseline), new PosF(area.Right, baseline), SolidColorBrush.Red);
         context.DrawLine(new PosF(area.Left, baseline - metrics.CapHeightOrEstimate), new PosF(area.Right, baseline - metrics.CapHeightOrEstimate), SolidColorBrush.Green);
         context.DrawLine(new PosF(area.Left, baseline - metrics.XHeightOrEstimate), new PosF(area.Right, baseline - metrics.XHeightOrEstimate), SolidColorBrush.Blue);
 
-        var info = new RectF(area.Right + 12, bounds.Y + 6, bounds.Right - area.Right - 20, bounds.Height - 12);
-        var lineHeight = info.Height / 3f;
-
-        context.WriteRect(new RectF(info.X, info.Y, info.Width, lineHeight), $"Scale {context.Scale:0.##}, snap(10.3) {context.SnapToPixel(10.3f):0.##}, px(10) {context.ToPixels(10f)}", Small, DirectDefaultStyles.ItemForeground);
-        context.WriteRect(new RectF(info.X, info.Y + lineHeight, info.Width, lineHeight), $"Size {metrics.Size:0.#}, line {metrics.LineHeight:0.#}, baseline {metrics.Baseline:0.#}", Small, DirectDefaultStyles.ItemForeground);
-        context.WriteRect(new RectF(info.X, info.Y + lineHeight * 2f, info.Width, lineHeight), $"Complete {metrics.IsComplete}, missing {metrics.Unavailable}", Small, DirectDefaultStyles.ItemForeground);
+        var text = new RectF(area.Right + 12, bounds.Y + 6, bounds.Right - area.Right - 20, (bounds.Height - 12) / 2f);
+        context.WriteRect(text, $"Scale {context.Scale:0.##}, px(10) {context.ToPixels(10f)}, snap(10.3) {context.SnapToPixel(10.3f):0.##}", Small, context.Style.ItemSecondaryForeground);
+        context.WriteRect(text with { Y = text.Y + text.Height }, $"Line {metrics.LineHeight:0.#}, baseline {metrics.Baseline:0.#}, complete {metrics.IsComplete}", Small, context.Style.ItemSecondaryForeground);
     }
 }

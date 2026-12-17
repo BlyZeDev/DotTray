@@ -10,6 +10,7 @@ internal static partial class PInvoke
 
     public const uint DWRITE_PARAGRAPH_ALIGNMENT_CENTER = 2;
     public const uint DWRITE_WORD_WRAPPING_NO_WRAP = 1;
+    public const uint DWRITE_READING_DIRECTION_RIGHT_TO_LEFT = 1;
 
     public const int DWRITE_FONT_WEIGHT_MIN = 1;
     public const int DWRITE_FONT_WEIGHT_THIN = 100;

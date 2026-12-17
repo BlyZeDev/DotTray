@@ -6,11 +6,12 @@ using System.ComponentModel;
 using System.Runtime.InteropServices.Marshalling;
 
 /// <summary>
-/// Represents a ready to draw Direct brush created by <see cref="IDirectBrush"/>
+/// A brush ready to draw with, created by <see cref="IDirectBrush.Create(Context.DirectBrushContext, Primitives.RectF)"/>
 /// </summary>
 public sealed class DirectBrush : IDisposable
 {
     private readonly ID2D1Brush _brush;
+    private readonly bool _owned;
 
     private bool disposed;
 
@@ -27,7 +28,7 @@ public sealed class DirectBrush : IDisposable
     /// The native <c>ID2D1Brush*</c>
     /// </summary>
     /// <remarks>
-    /// The pointer is borrowed: don't release it, and don't use it after this brush is disposed
+    /// Borrowed: don't release it and don't use it after this brush is disposed
     /// </remarks>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public unsafe nint NativePointer
@@ -43,7 +44,11 @@ public sealed class DirectBrush : IDisposable
         }
     }
 
-    internal DirectBrush(ID2D1Brush brush) => _brush = brush;
+    internal DirectBrush(ID2D1Brush brush, bool owned = true)
+    {
+        _brush = brush;
+        _owned = owned;
+    }
 
     /// <inheritdoc/>
     public void Dispose()
@@ -51,6 +56,6 @@ public sealed class DirectBrush : IDisposable
         if (disposed) return;
         disposed = true;
 
-        Com.Release(_brush);
+        if (_owned) Com.Release(_brush);
     }
 }

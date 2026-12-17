@@ -3,18 +3,17 @@
 using System;
 
 /// <summary>
-/// Represents the base for a default Win32 menu item
+/// The base of native menu items with a text
 /// </summary>
 public abstract class MenuItemBase : ItemBase
 {
     internal event Action? Updated;
 
     /// <summary>
-    /// The displayed text
+    /// The text of the item
     /// </summary>
     /// <remarks>
-    /// An <c>&amp;</c> marks the next character as the access key (mnemonic) of the item.<br/>
-    /// To show a plain <c>&amp;</c> use <see cref="EscapeMnemonics(string)"/>
+    /// An <c>&amp;</c> marks the next character as the access key, use <see cref="EscapeMnemonics(string)"/> to show a plain <c>&amp;</c>
     /// </remarks>
     public string Text
     {
@@ -29,7 +28,7 @@ public abstract class MenuItemBase : ItemBase
     }
 
     /// <summary>
-    /// <see langword="true"/> if this instance is disabled, otherwise <see langword="false"/>
+    /// Whether the item is disabled
     /// </summary>
     public bool IsDisabled
     {
@@ -52,25 +51,25 @@ public abstract class MenuItemBase : ItemBase
     internal abstract void RaiseClick();
 
     /// <summary>
-    /// Notifies that this instance is updated
+    /// Updates an open menu with the changes of this item
     /// </summary>
     protected void Update() => Updated?.Invoke();
 
     /// <summary>
-    /// Escapes every <c>&amp;</c> in <paramref name="text"/>, so it is shown as plain text instead of marking an access key
+    /// Doubles every <c>&amp;</c> in <paramref name="text"/>, so it is shown instead of marking an access key
     /// </summary>
     /// <param name="text">The text to escape</param>
-    /// <returns>The text with every <c>&amp;</c> doubled</returns>
+    /// <returns>The escaped text</returns>
     public static string EscapeMnemonics(string text) => text.Replace("&", "&&", StringComparison.Ordinal);
 }
 
 /// <summary>
-/// Represents the generic base for a default Win32 menu item
+/// The base of native menu items that can be clicked
 /// </summary>
 public abstract class MenuItemBase<T> : MenuItemBase where T : MenuItemBase<T>
 {
     /// <summary>
-    /// The action that is invoked if this instance is clicked
+    /// Called when the item is clicked
     /// </summary>
     public Action<T>? Clicked { get; set; }
 

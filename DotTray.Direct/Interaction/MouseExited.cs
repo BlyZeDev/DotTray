@@ -3,4 +3,4 @@
 /// <summary>
 /// The pointer left an item
 /// </summary>
-public sealed record MouseExited : MouseInteraction;
+public sealed class MouseExited : MouseInteraction;

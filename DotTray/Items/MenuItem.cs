@@ -1,12 +1,12 @@
 ﻿namespace DotTray.Items;
 
 /// <summary>
-/// Represents a default Win32 menu item
+/// A native menu item
 /// </summary>
 public sealed class MenuItem : MenuItemBase<MenuItem>
 {
     /// <summary>
-    /// Initializes a <see cref="MenuItem"/> instance with the default configuration
+    /// Creates an empty item
     /// </summary>
     public MenuItem() : base() { }
 }

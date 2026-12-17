@@ -3,22 +3,19 @@
 using System.Diagnostics.CodeAnalysis;
 
 /// <summary>
-/// Represents a color at a position of a gradient
+/// A color at a position of a gradient
 /// </summary>
 public readonly record struct GradientStop
 {
     /// <summary>
-    /// The color of the stop
+    /// The color
     /// </summary>
     public required readonly Rgba Color { get; init; }
 
     /// <summary>
-    /// The offset of the stop
+    /// The position, clamped to 0 to 1
     /// </summary>
-    /// <remarks>
-    /// This value is clamped between <c>0</c> and <c>1</c>
-    /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException"></exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value is NaN</exception>
     public required readonly float Offset
     {
         get;
@@ -31,11 +28,11 @@ public readonly record struct GradientStop
     }
 
     /// <summary>
-    /// Initializes a new <see cref="GradientStop"/>
+    /// Creates a gradient stop
     /// </summary>
-    /// <param name="color">The color of the stop</param>
-    /// <param name="offset">The position clamped between <c>0</c> and <c>1</c></param>
-    /// <exception cref="ArgumentOutOfRangeException"></exception>
+    /// <param name="color">The color</param>
+    /// <param name="offset">The position, clamped to 0 to 1</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="offset"/> is NaN</exception>
     [SetsRequiredMembers]
     public GradientStop(Rgba color, float offset)
     {

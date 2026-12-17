@@ -5,45 +5,46 @@ using DotTray.Direct.Internal.Models;
 using DotTray.Direct.Primitives;
 
 /// <summary>
-/// Represents a radial gradient brush
+/// A radial gradient
 /// </summary>
 public sealed class RadialGradientBrush : IDirectBrush
 {
     private readonly GradientStop[] _stops;
 
     /// <summary>
-    /// Collection of <see cref="GradientStop"/> sorted by <see cref="GradientStop.Offset"/>
+    /// The stops, sorted by <see cref="GradientStop.Offset"/>
     /// </summary>
     public IReadOnlyList<GradientStop> Stops => _stops;
 
     /// <summary>
-    /// Center relative to the bounds <c>(0..1)</c>
+    /// The center, relative to the painted area (0 to 1)
     /// </summary>
     public PosF Center { get; }
 
     /// <summary>
-    /// Radius relative to the bounds width/height <c>(0.5f = half the width/height)</c>
+    /// The radii, relative to the width and height of the painted area (0.5 is half of it)
     /// </summary>
     public PosF Radius { get; }
 
     /// <summary>
-    /// Gradient origin offset from the center, relative to the bounds size
+    /// The offset of the gradient origin from the center, relative to the painted area
     /// </summary>
     public PosF OriginOffset { get; }
 
     /// <summary>
-    /// The behavior outside the gradient range
+    /// How the gradient continues outside of its stops
     /// </summary>
     public GradientExtendMode ExtendMode { get; }
 
     /// <summary>
-    /// Initializes a new <see cref="RadialGradientBrush"/> instance
+    /// Creates a radial gradient
     /// </summary>
-    /// <param name="stops">The gradient stops (at least one)</param>
-    /// <param name="center">Center relative to the bounds, default the middle</param>
-    /// <param name="radius">Radius relative to the width/height</param>
-    /// <param name="originOffset">Offsets the focal point from the center</param>
-    /// <param name="extendMode">The behavior outside the gradient range</param>
+    /// <param name="stops">The stops, at least one</param>
+    /// <param name="center">The center relative to the painted area, the middle by default</param>
+    /// <param name="radius">The radii relative to the width and height of the painted area, half of them by default</param>
+    /// <param name="originOffset">The offset of the gradient origin from the center</param>
+    /// <param name="extendMode">How the gradient continues outside of its stops</param>
+    /// <exception cref="ArgumentException"><paramref name="stops"/> is empty</exception>
     public RadialGradientBrush(IEnumerable<GradientStop> stops, PosF? center = null, PosF? radius = null, PosF? originOffset = null, GradientExtendMode extendMode = GradientExtendMode.Clamp)
     {
         _stops = Sort(stops);

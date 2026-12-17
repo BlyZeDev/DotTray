@@ -23,18 +23,33 @@ internal static class PopupPlacement
         return new Rect(monitorInfo.rcWork.Left, monitorInfo.rcWork.Top, monitorInfo.rcWork.Right - monitorInfo.rcWork.Left, monitorInfo.rcWork.Bottom - monitorInfo.rcWork.Top);
     }
 
-    public static Pos ResolveRoot(Rect anchor, int width, int height, Rect workArea)
+    public static Pos ResolveRoot(Rect anchor, Rect? exclude, int width, int height, Rect workArea, bool rightToLeft)
     {
-        var x = anchor.X;
-        if (x + width > workArea.Right) x = anchor.X - width;
+        int x, y;
 
-        var y = anchor.Y - height;
-        if (y < workArea.Top) y = anchor.Y;
+        if (exclude is { } icon && (icon.Right <= workArea.Left || icon.Left >= workArea.Right))
+        {
+            x = icon.Left >= workArea.Right ? icon.Left - width : icon.Right;
+            y = anchor.Y - height;
+            if (y < workArea.Top) y = anchor.Y;
+
+            return ClampToWorkArea(x, y, width, height, workArea);
+        }
+
+        x = rightToLeft ? anchor.X - width : anchor.X;
+        if (!rightToLeft && x + width > workArea.Right) x = anchor.X - width;
+        else if (rightToLeft && x < workArea.Left) x = anchor.X;
+
+        var top = exclude?.Top ?? anchor.Y;
+        var bottom = exclude?.Bottom ?? anchor.Y;
+
+        y = top - height;
+        if (y < workArea.Top) y = bottom;
 
         return ClampToWorkArea(x, y, width, height, workArea);
     }
 
-    public static Pos ResolveSubmenu(Rect anchor, int width, int height, Rect workArea, IReadOnlyCollection<Rect> obstacles)
+    public static Pos ResolveSubmenu(Rect anchor, int width, int height, Rect workArea, IReadOnlyCollection<Rect> obstacles, bool rightToLeft)
     {
         var y = anchor.Top;
         if (y + height > workArea.Bottom) y = anchor.Bottom - height;
@@ -43,22 +58,21 @@ internal static class PopupPlacement
         var rightX = anchor.Right;
         var leftX = anchor.Left - width;
 
-        var rightFits = rightX + width <= workArea.Right;
-        var leftFits = leftX >= workArea.Left;
+        var (firstX, secondX) = rightToLeft ? (leftX, rightX) : (rightX, leftX);
 
-        var rightRect = new Rect(rightX, y, width, height);
-        var leftRect = new Rect(leftX, y, width, height);
+        var firstFits = firstX >= workArea.Left && firstX + width <= workArea.Right;
+        var secondFits = secondX >= workArea.Left && secondX + width <= workArea.Right;
 
-        var rightOverlaps = rightFits ? CountOverlaps(rightRect, obstacles) : -1;
-        var leftOverlaps = leftFits ? CountOverlaps(leftRect, obstacles) : -1;
+        var firstOverlaps = firstFits ? CountOverlaps(new Rect(firstX, y, width, height), obstacles) : -1;
+        var secondOverlaps = secondFits ? CountOverlaps(new Rect(secondX, y, width, height), obstacles) : -1;
 
         int x;
-        if (rightFits && rightOverlaps == 0) x = rightX;
-        else if (leftFits && leftOverlaps == 0) x = leftX;
-        else if (rightFits && leftFits) x = rightOverlaps <= leftOverlaps ? rightX : leftX;
-        else if (rightFits) x = rightX;
-        else if (leftFits) x = leftX;
-        else x = rightX;
+        if (firstFits && firstOverlaps == 0) x = firstX;
+        else if (secondFits && secondOverlaps == 0) x = secondX;
+        else if (firstFits && secondFits) x = firstOverlaps <= secondOverlaps ? firstX : secondX;
+        else if (firstFits) x = firstX;
+        else if (secondFits) x = secondX;
+        else x = firstX;
 
         return ClampToWorkArea(x, y, width, height, workArea);
     }

@@ -4,7 +4,7 @@ using DotTray.Direct.Context;
 using DotTray.Direct.Internal.Rendering;
 
 /// <summary>
-/// Restores the previous clip when disposed. Created by <see cref="DrawingContext.Clip(Rect)"/>
+/// Restores the previous clip when disposed, see <see cref="DrawingContext.Clip(Rect)"/>
 /// </summary>
 public readonly struct ClipScope : IDisposable
 {

@@ -1,14 +1,18 @@
 ﻿namespace DotTray.Direct.Interaction;
 
 using DotTray.Direct.Internal;
+using System.Text;
 
 /// <summary>
-/// Describes something that happened to a menu item, like the pointer entering it or a key being pressed while it has the focus
+/// Something that happened to a menu item, like the pointer entering it or a key press while it has the focus
 /// </summary>
-public abstract record ItemInteraction
+/// <remarks>
+/// Delivered on the popup thread
+/// </remarks>
+public abstract class ItemInteraction
 {
     /// <summary>
-    /// The modifier keys that were held down while the interaction happened
+    /// The modifier keys that were held down
     /// </summary>
     public required KeyModifiers Modifiers
     {
@@ -17,11 +21,24 @@ public abstract record ItemInteraction
     }
 
     /// <summary>
-    /// Set this to <see langword="true"/> to take over the interaction, so the menu does not perform its default action for it
+    /// Set to <see langword="true"/> to prevent the default action of the menu
     /// </summary>
     /// <remarks>
-    /// For <see cref="FocusGained"/> this refuses the focus, so keyboard navigation skips the item and the pointer does not focus it.<br/>
-    /// Interactions without a default action ignore this
+    /// For <see cref="FocusGained"/> this refuses the focus. Interactions without a default action ignore it, like an activation that is delivered after the menu closed
     /// </remarks>
     public bool Handled { get; set; }
+
+    private protected ItemInteraction() { }
+
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        var builder = new StringBuilder(GetType().Name).Append(" { ");
+        AppendMembers(builder);
+        builder.Append("Modifiers = ").Append(Modifiers).Append(", Handled = ").Append(Handled).Append(" }");
+
+        return builder.ToString();
+    }
+
+    private protected virtual void AppendMembers(StringBuilder builder) { }
 }

@@ -1,12 +1,18 @@
 ﻿namespace DotTray;
 
 /// <summary>
-/// A specialized handler designed for managing standard contextual popup menus
+/// A handler that shows a popup menu for the icon
 /// </summary>
 public abstract class PopupMenuHandler : INotifyIconHandler
 {
-    /// <inheritdoc/>
-    void INotifyIconHandler.HandleInteraction(NotifyIcon owner, NotifyIconInteractedEventArgs args)
+    void INotifyIconHandler.HandleInteraction(NotifyIcon owner, NotifyIconInteractedEventArgs args) => HandleInteraction(owner, args);
+
+    /// <summary>
+    /// Called for every interaction with the icon
+    /// </summary>
+    /// <param name="owner">The icon that was interacted with</param>
+    /// <param name="args">The interaction</param>
+    protected virtual void HandleInteraction(NotifyIcon owner, NotifyIconInteractedEventArgs args)
     {
         switch (args.Type)
         {
@@ -18,36 +24,36 @@ public abstract class PopupMenuHandler : INotifyIconHandler
     }
 
     /// <summary>
-    /// Called when the popup menu is requested
+    /// Called when the menu is requested, eg. by a left click
     /// </summary>
-    /// <param name="owner">The <see cref="NotifyIcon"/> that owns this handler</param>
-    /// <param name="mousePosition">The coordinates of the cursor (in screen coordinates) at the exact moment the interaction occurred</param>
+    /// <param name="owner">The icon that owns this handler</param>
+    /// <param name="mousePosition">The screen position of the cursor</param>
     protected abstract void Show(NotifyIcon owner, MousePosition mousePosition);
 
     /// <summary>
-    /// Called when the popup context menu is requested
+    /// Called when the context menu is requested, eg. by a right click
     /// </summary>
-    /// <param name="owner">The <see cref="NotifyIcon"/> that owns this handler</param>
-    /// <param name="mousePosition">The coordinates of the cursor (in screen coordinates) at the exact moment the interaction occurred</param>
+    /// <param name="owner">The icon that owns this handler</param>
+    /// <param name="mousePosition">The screen position of the cursor</param>
     protected abstract void ShowContext(NotifyIcon owner, MousePosition mousePosition);
 
     /// <summary>
-    /// Called when showing the tooltip is requested
+    /// Called when a custom tooltip should be shown
     /// </summary>
     /// <remarks>
-    /// It is recommended to disable the default tooltip as showing both might clash
+    /// Only called while the icon has no tooltip, see <see cref="NotifyIcon.SetToolTip(string?)"/>
     /// </remarks>
-    /// <param name="owner">The <see cref="NotifyIcon"/> that owns this handler</param>
-    /// <param name="mousePosition">The coordinates of the cursor (in screen coordinates) at the exact moment the interaction occurred</param>
+    /// <param name="owner">The icon that owns this handler</param>
+    /// <param name="mousePosition">The screen position of the cursor</param>
     protected virtual void ShowToolTip(NotifyIcon owner, MousePosition mousePosition) { }
 
     /// <summary>
-    /// Called when hiding the tooltip is requested
+    /// Called when the custom tooltip should be hidden
     /// </summary>
     /// <remarks>
-    /// It is recommended to disable the default tooltip as showing both might clash
+    /// Only called while the icon has no tooltip, see <see cref="NotifyIcon.SetToolTip(string?)"/>
     /// </remarks>
-    /// <param name="owner">The <see cref="NotifyIcon"/> that owns this handler</param>
-    /// <param name="mousePosition">The coordinates of the cursor (in screen coordinates) at the exact moment the interaction occurred</param>
+    /// <param name="owner">The icon that owns this handler</param>
+    /// <param name="mousePosition">The screen position of the cursor</param>
     protected virtual void HideToolTip(NotifyIcon owner, MousePosition mousePosition) { }
 }

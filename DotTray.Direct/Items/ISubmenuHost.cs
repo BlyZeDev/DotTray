@@ -3,7 +3,7 @@
 /// Implemented by items that open a submenu
 /// </summary>
 /// <remarks>
-/// The menu opens the submenu when the item is hovered, activated or the right arrow key is pressed, as long as <see cref="PopupMenu.Items"/> of the submenu is not empty
+/// The submenu opens when the item is hovered or activated or the right arrow key is pressed, unless it has no items
 /// </remarks>
 public interface ISubmenuHost : IInteractive
 {
@@ -11,8 +11,7 @@ public interface ISubmenuHost : IInteractive
     /// The submenu of the item
     /// </summary>
     /// <remarks>
-    /// The menu is read once when the item is added to a <see cref="MenuItemCollection"/>, so it has to be the same instance as long as the item is part of the collection.<br/>
-    /// A <see cref="PopupMenu"/> can only belong to one item
+    /// Read when the item is added to a <see cref="MenuItemCollection"/>, so it must not change while the item is in the collection. A <see cref="PopupMenu"/> can belong to only one item
     /// </remarks>
     PopupMenu Submenu { get; }
 }

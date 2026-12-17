@@ -1,25 +1,25 @@
 ﻿namespace DotTray;
 
 /// <summary>
-/// Represents a 2-dimensional mouse position
+/// A position on the screen, in pixels
 /// </summary>
 public readonly record struct MousePosition
 {
     /// <summary>
-    /// The X-coordinate
+    /// The x-coordinate
     /// </summary>
     public readonly int X { get; init; }
 
     /// <summary>
-    /// The Y-coordinate
+    /// The y-coordinate
     /// </summary>
     public readonly int Y { get; init; }
 
     /// <summary>
-    /// Initializes a new mouse position
+    /// Creates a position
     /// </summary>
-    /// <param name="x">The X-coordinate</param>
-    /// <param name="y">The Y-coordinate</param>
+    /// <param name="x">The x-coordinate</param>
+    /// <param name="y">The y-coordinate</param>
     public MousePosition(int x, int y)
     {
         X = x;

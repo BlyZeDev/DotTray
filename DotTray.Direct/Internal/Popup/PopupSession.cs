@@ -1,6 +1,7 @@
 ﻿namespace DotTray.Direct.Internal.Popup;
 
 using DotTray.Direct.Interaction;
+using DotTray.Direct.Items;
 using DotTray.Direct.Internal.Rendering;
 using DotTray.Direct.Primitives;
 
@@ -28,7 +29,7 @@ internal sealed class PopupSession
 
     public PopupSession(PopupThread owner) => _owner = owner;
 
-    public bool TryOpen(Rect anchor, nint ownerHWnd)
+    public bool TryOpen(Rect anchor, Rect? exclude, nint ownerHWnd)
     {
         this.ownerHWnd = ownerHWnd;
 
@@ -49,7 +50,7 @@ internal sealed class PopupSession
         PInvoke.GetCursorPos(out var cursor);
         initialCursor = new Pos(cursor.X, cursor.Y);
 
-        var root = new PopupWindow(this, null, menu, anchor, false);
+        var root = new PopupWindow(this, null, menu, anchor, exclude, false);
         _windows.Add(root);
 
         root.Show(true);
@@ -86,7 +87,7 @@ internal sealed class PopupSession
             return null;
         }
 
-        var child = new PopupWindow(this, owner, menu, anchorScreenRect, selectFirstItem);
+        var child = new PopupWindow(this, owner, menu, anchorScreenRect, null, selectFirstItem);
         _windows.Add(child);
 
         child.Show(false);
@@ -146,11 +147,18 @@ internal sealed class PopupSession
         _windows[0].CloseAfter(longest);
     }
 
+    public void DismissThenDeliver(IInteractive item, ItemInteraction interaction)
+    {
+        Dismiss();
+
+        _owner.Defer(() => item.OnInteraction(interaction));
+    }
+
     public void Abort()
     {
         Deactivate(false);
 
-        if (_windows.Count > 0) PInvoke.DestroyWindow(_windows[0].HWnd);
+        if (_windows.Count > 0) _windows[0].Dispose();
         else _owner.OnSessionEnded(this);
     }
 

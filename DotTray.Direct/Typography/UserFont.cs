@@ -4,44 +4,47 @@ using System.Diagnostics.CodeAnalysis;
 using FamilyPaths = (string Family, string[] Paths);
 
 /// <summary>
-/// Represents a font loaded from font files
+/// A font loaded from font files
 /// </summary>
 public sealed class UserFont : Font
 {
     /// <summary>
-    /// The full paths of the font files
+    /// The full paths of the files
     /// </summary>
     public IReadOnlyList<string> Paths { get; }
 
     private UserFont(FamilyPaths data) : base("user:" + string.Join('|', data.Paths).ToLowerInvariant(), data.Family) => Paths = data.Paths;
 
     /// <summary>
-    /// Initializes a new <see cref="UserFont"/>
+    /// Loads a font from files of one family
     /// </summary>
-    /// <param name="paths">The paths to font files</param>
+    /// <param name="paths">The paths of the files</param>
+    /// <exception cref="ArgumentException"></exception>
+    /// <exception cref="FileNotFoundException"></exception>
+    /// <exception cref="InvalidDataException"></exception>
     public UserFont(params string[] paths) : this(Load(paths)) { }
 
     /// <summary>
-    /// <see langword="true"/> if all <paramref name="paths"/> are valid font files of one family, otherwise <see langword="false"/>
+    /// Whether <paramref name="paths"/> are valid font files of one family
     /// </summary>
-    /// <param name="paths">The paths to check</param>
-    /// <returns><see langword="bool"/></returns>
+    /// <param name="paths">The paths of the files</param>
+    /// <returns>Whether the files are valid</returns>
     public static bool Exists(params string[] paths) => paths.Length > 0 && TryProbeUser(paths, out _, out _, out _);
 
     /// <summary>
-    /// Creates a <see cref="UserFont"/> if the file is a valid font
+    /// Loads a font if <paramref name="path"/> is a valid font file
     /// </summary>
-    /// <param name="path">The path to create the font from</param>
-    /// <param name="font">The created font or <see langword="null"/> if the file is not a valid font</param>
-    /// <returns><see langword="bool"/></returns>
+    /// <param name="path">The path of the file</param>
+    /// <param name="font">The font, or <see langword="null"/> if the file is not valid</param>
+    /// <returns>Whether the font was loaded</returns>
     public static bool TryCreate(string path, [NotNullWhen(true)] out UserFont? font) => TryCreate([path], out font);
 
     /// <summary>
-    /// Creates a <see cref="UserFont"/> if the files are valid font files of one family
+    /// Loads a font if <paramref name="paths"/> are valid font files of one family
     /// </summary>
-    /// <param name="paths">The paths to create the font from</param>
-    /// <param name="font">The created font or <see langword="null"/> if the files are not valid font files of one family</param>
-    /// <returns><see langword="bool"/></returns>
+    /// <param name="paths">The paths of the files</param>
+    /// <param name="font">The font, or <see langword="null"/> if the files are not valid</param>
+    /// <returns>Whether the font was loaded</returns>
     public static bool TryCreate(string[] paths, [NotNullWhen(true)] out UserFont? font)
     {
         font = null;

@@ -8,7 +8,7 @@ using System.Runtime.InteropServices.Marshalling;
 internal partial interface IWICImagingFactory
 {
     void CreateDecoderFromFilename(string fileName, nint vendor, uint desiredAccess, uint metadataOptions, out IWICBitmapDecoder decoder);
-    void CreateDecoderFromStream_Unbound();
+    void CreateDecoderFromStream(IWICStream stream, nint vendor, uint metadataOptions, out IWICBitmapDecoder decoder);
     void CreateDecoderFromFileHandle_Unbound();
     void CreateComponentInfo_Unbound();
     void CreateDecoder_Unbound();
@@ -19,6 +19,14 @@ internal partial interface IWICImagingFactory
     void CreateBitmapClipper_Unbound();
     void CreateBitmapFlipRotator_Unbound();
     void CreateStream(out IWICStream stream);
+    void CreateColorContext_Unbound();
+    void CreateColorTransformer_Unbound();
+    void CreateBitmap_Unbound();
+    void CreateBitmapFromSource_Unbound();
+    void CreateBitmapFromSourceRect_Unbound();
+    void CreateBitmapFromMemory_Unbound();
+    void CreateBitmapFromHBITMAP_Unbound();
+    void CreateBitmapFromHICON(nint hIcon, out IWICBitmapSource bitmap);
 }
 
 [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper)]

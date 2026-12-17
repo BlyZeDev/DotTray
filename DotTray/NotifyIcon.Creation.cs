@@ -9,71 +9,67 @@ using System.Threading.Tasks;
 public sealed partial class NotifyIcon
 {
     /// <summary>
-    /// Creates a <see cref="NotifyIcon"/> and waits until it is shown
+    /// Creates an icon and blocks until it is shown
     /// </summary>
     /// <remarks>
-    /// Windows identifies the icon by the path of your executable and a small number that is unique within your process.
-    /// The first icon of your process gets the number 1, the second one 2 and so on, the lowest free number is reused after an icon is disposed.
-    /// As long as your application creates its icons in the same order, user settings like "always show this icon" are kept across restarts and nothing piles up in the registry.<br/>
-    /// This is the right choice for almost every application. Use <see cref="Create(IconSource, INotifyIconHandler, Guid, CancellationToken)"/> only if you need a fixed identity that doesn't depend on the order of creation
+    /// Windows identifies the icon by the path of the executable and a number that is unique within the process: the first icon gets 1, the second 2, and so on, and the lowest free number is reused. As long as the icons are created in the same order, settings like "always show this icon" are kept across restarts.<br/>
+    /// Use <see cref="Create(IconSource, INotifyIconHandler, Guid, CancellationToken)"/> only if the icon needs an identity that doesn't depend on the order of creation
     /// </remarks>
-    /// <param name="source">The source of the icon to display</param>
-    /// <param name="handler">The handler to use for interaction with this <see cref="NotifyIcon"/> instance</param>
-    /// <param name="cancellationToken">Cancels waiting for the icon and stops it afterwards, the same as calling <see cref="Dispose"/></param>
-    /// <returns>The shown <see cref="NotifyIcon"/></returns>
+    /// <param name="source">The image of the icon</param>
+    /// <param name="handler">Handles the interactions with the icon</param>
+    /// <param name="cancellationToken">Cancels the creation and stops the icon afterwards, like <see cref="Dispose"/></param>
+    /// <returns>The shown icon</returns>
     /// <exception cref="OperationCanceledException"></exception>
-    /// <exception cref="InvalidOperationException"></exception>
+    /// <exception cref="InvalidOperationException">Windows refused to add the icon</exception>
     /// <exception cref="Win32Exception"></exception>
     public static NotifyIcon Create(IconSource source, INotifyIconHandler handler, CancellationToken cancellationToken = default) => CreateCore(source, handler, null, cancellationToken);
 
     /// <summary>
-    /// Creates a <see cref="NotifyIcon"/> identified by <paramref name="id"/> and waits until it is shown
+    /// Creates an icon identified by <paramref name="id"/> and blocks until it is shown
     /// </summary>
     /// <remarks>
-    /// Windows binds a fixed <paramref name="id"/> to the path of the executable that first used it and allows only one icon per id at a time.
-    /// If Windows refuses the id, eg. because a second instance of your application is running or the executable was moved,
-    /// the icon is identified the same way as <see cref="Create(IconSource, INotifyIconHandler, CancellationToken)"/> does instead and <see cref="Id"/> is <see langword="null"/>
+    /// Windows binds <paramref name="id"/> to the path of the executable that used it first and allows one icon per id. If Windows refuses it, eg. for a second instance or a moved executable, the icon is identified like with <see cref="Create(IconSource, INotifyIconHandler, CancellationToken)"/> and <see cref="Id"/> is <see langword="null"/>
     /// </remarks>
-    /// <param name="source">The source of the icon to display</param>
-    /// <param name="handler">The handler to use for interaction with this <see cref="NotifyIcon"/> instance</param>
-    /// <param name="id">The fixed identifier of the icon, must not be <see cref="Guid.Empty"/></param>
-    /// <param name="cancellationToken">Cancels waiting for the icon and stops it afterwards, the same as calling <see cref="Dispose"/></param>
-    /// <returns>The shown <see cref="NotifyIcon"/></returns>
+    /// <param name="source">The image of the icon</param>
+    /// <param name="handler">Handles the interactions with the icon</param>
+    /// <param name="id">The fixed identifier, not <see cref="Guid.Empty"/></param>
+    /// <param name="cancellationToken">Cancels the creation and stops the icon afterwards, like <see cref="Dispose"/></param>
+    /// <returns>The shown icon</returns>
     /// <exception cref="ArgumentException"></exception>
     /// <exception cref="OperationCanceledException"></exception>
-    /// <exception cref="InvalidOperationException"></exception>
+    /// <exception cref="InvalidOperationException">Windows refused to add the icon</exception>
     /// <exception cref="Win32Exception"></exception>
     public static NotifyIcon Create(IconSource source, INotifyIconHandler handler, Guid id, CancellationToken cancellationToken = default) => CreateCore(source, handler, ValidateId(id), cancellationToken);
 
     /// <summary>
-    /// Creates a <see cref="NotifyIcon"/>, completing when it is shown
+    /// Creates an icon, completing when it is shown
     /// </summary>
     /// <remarks>
     /// <inheritdoc cref="Create(IconSource, INotifyIconHandler, CancellationToken)"/>
     /// </remarks>
-    /// <param name="source">The source of the icon to display</param>
-    /// <param name="handler">The handler to use for interaction with this <see cref="NotifyIcon"/> instance</param>
-    /// <param name="cancellationToken">Cancels waiting for the icon and stops it afterwards, the same as calling <see cref="Dispose"/></param>
-    /// <returns>The shown <see cref="NotifyIcon"/></returns>
+    /// <param name="source">The image of the icon</param>
+    /// <param name="handler">Handles the interactions with the icon</param>
+    /// <param name="cancellationToken">Cancels the creation and stops the icon afterwards, like <see cref="Dispose"/></param>
+    /// <returns>The shown icon</returns>
     /// <exception cref="OperationCanceledException"></exception>
-    /// <exception cref="InvalidOperationException"></exception>
+    /// <exception cref="InvalidOperationException">Windows refused to add the icon</exception>
     /// <exception cref="Win32Exception"></exception>
     public static Task<NotifyIcon> CreateAsync(IconSource source, INotifyIconHandler handler, CancellationToken cancellationToken = default) => CreateCoreAsync(source, handler, null, cancellationToken);
 
     /// <summary>
-    /// Creates a <see cref="NotifyIcon"/> identified by <paramref name="id"/>, completing when it is shown
+    /// Creates an icon identified by <paramref name="id"/>, completing when it is shown
     /// </summary>
     /// <remarks>
     /// <inheritdoc cref="Create(IconSource, INotifyIconHandler, Guid, CancellationToken)"/>
     /// </remarks>
-    /// <param name="source">The source of the icon to display</param>
-    /// <param name="handler">The handler to use for interaction with this <see cref="NotifyIcon"/> instance</param>
-    /// <param name="id">The fixed identifier of the icon, must not be <see cref="Guid.Empty"/></param>
-    /// <param name="cancellationToken">Cancels waiting for the icon and stops it afterwards, the same as calling <see cref="Dispose"/></param>
-    /// <returns>The shown <see cref="NotifyIcon"/></returns>
+    /// <param name="source">The image of the icon</param>
+    /// <param name="handler">Handles the interactions with the icon</param>
+    /// <param name="id">The fixed identifier, not <see cref="Guid.Empty"/></param>
+    /// <param name="cancellationToken">Cancels the creation and stops the icon afterwards, like <see cref="Dispose"/></param>
+    /// <returns>The shown icon</returns>
     /// <exception cref="ArgumentException"></exception>
     /// <exception cref="OperationCanceledException"></exception>
-    /// <exception cref="InvalidOperationException"></exception>
+    /// <exception cref="InvalidOperationException">Windows refused to add the icon</exception>
     /// <exception cref="Win32Exception"></exception>
     public static Task<NotifyIcon> CreateAsync(IconSource source, INotifyIconHandler handler, Guid id, CancellationToken cancellationToken = default) => CreateCoreAsync(source, handler, ValidateId(id), cancellationToken);
 

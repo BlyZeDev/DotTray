@@ -3,7 +3,7 @@
 using DotTray.Direct.Internal;
 
 /// <summary>
-/// Represents the font style
+/// The slant of a font
 /// </summary>
 public enum FontStyle
 {

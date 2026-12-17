@@ -1,7 +1,7 @@
 ﻿namespace DotTray.Items;
 
 /// <summary>
-/// Represents the base of a Win32 item
+/// The base of all native menu items
 /// </summary>
 public abstract class ItemBase
 {

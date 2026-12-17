@@ -1,21 +1,24 @@
 ﻿namespace DotTray.Items;
 
 /// <summary>
-/// Represents a default Win32 menu item that can contain a submenu
+/// A native menu item that opens a submenu
 /// </summary>
 public sealed class SubmenuItem : MenuItemBase
 {
     /// <summary>
-    /// The submenu items of this instance
+    /// The items of the submenu
     /// </summary>
+    /// <remarks>
+    /// Adding this item, or a submenu that contains it, throws an <see cref="InvalidOperationException"/>
+    /// </remarks>
     public MenuItemCollection Items { get; }
 
     /// <summary>
-    /// Initializes a <see cref="SubmenuItem"/> instance with the default configuration
+    /// Creates an item with an empty submenu
     /// </summary>
     public SubmenuItem() : base()
     {
-        Items = [];
+        Items = new MenuItemCollection(this);
         Items.Changed += Update;
     }
 

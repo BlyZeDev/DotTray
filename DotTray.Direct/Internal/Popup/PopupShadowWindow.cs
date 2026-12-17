@@ -13,6 +13,7 @@ internal sealed class PopupShadowWindow : IDisposable
 
     private nint bitmap;
     private ShadowKey key;
+    private Rect placement;
     private bool ready;
     private bool shown;
     private bool visible;
@@ -58,8 +59,14 @@ internal sealed class PopupShadowWindow : IDisposable
         _surface.Resize(window.Width, window.Height, _dpi);
         if (_surface.IsLost) return;
 
-        Draw(window, margins, content, radius, shadow);
-        PInvoke.SetWindowPos(HWnd, popup, window.X, window.Y, window.Width, window.Height, PInvoke.SWP_NOACTIVATE | PInvoke.SWP_NOCOPYBITS);
+        var next = new ShadowKey(window.Width, window.Height, margins, radius, shadow);
+        if (!ready || next != key) Draw(next, margins, content, radius, shadow);
+
+        if (window != placement)
+        {
+            PInvoke.SetWindowPos(HWnd, popup, window.X, window.Y, window.Width, window.Height, PInvoke.SWP_NOACTIVATE | PInvoke.SWP_NOCOPYBITS);
+            placement = window;
+        }
 
         ready = true;
         Sync();
@@ -100,24 +107,22 @@ internal sealed class PopupShadowWindow : IDisposable
         visible = wanted;
     }
 
-    private void Draw(Rect window, PixelMargins margins, Rect content, float radius, PopupShadow shadow)
+    private void Draw(ShadowKey next, PixelMargins margins, Rect content, float radius, PopupShadow shadow)
     {
-        var next = new ShadowKey(window.Width, window.Height, margins, radius, shadow);
-
         if (bitmap == nint.Zero || next != key)
         {
             if (bitmap != nint.Zero) Marshal.Release(bitmap);
             bitmap = nint.Zero;
 
-            var pixels = ShadowRenderer.Render(window.Width, window.Height, margins.Left, margins.Top, content.Width, content.Height, radius, shadow, _scale);
+            var pixels = ShadowRenderer.Render(next.Width, next.Height, margins.Left, margins.Top, content.Width, content.Height, radius, shadow, _scale);
 
-            bitmap = _device.CreateBitmap(pixels, window.Width, window.Height, _dpi);
+            bitmap = _device.CreateBitmap(pixels, next.Width, next.Height, _dpi);
             key = next;
         }
 
         using (_surface.BeginDraw())
         {
-            _surface.DrawBitmap(bitmap, new RectF(0f, 0f, window.Width / _scale, window.Height / _scale));
+            _surface.DrawBitmap(bitmap, new RectF(0f, 0f, next.Width / _scale, next.Height / _scale));
         }
     }
 

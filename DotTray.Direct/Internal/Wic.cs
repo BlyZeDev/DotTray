@@ -3,6 +3,7 @@
 using DotTray.Direct.Coloring;
 using DotTray.Direct.Internal.COM;
 using DotTray.Direct.Internal.Rendering;
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 
 internal static unsafe class Wic
@@ -28,38 +29,106 @@ internal static unsafe class Wic
     private static readonly Guid ContainerFormatBmp = new Guid("0af1d87e-fcfe-4188-bdeb-a7906471cbe3");
 
     public static byte[] Load(string path, out int width, out int height)
+        => Decode((factory, _) =>
+        {
+            factory.CreateDecoderFromFilename(path, nint.Zero, GenericRead, MetadataCacheOnDemand, out var decoder);
+            return decoder;
+        }, out width, out height);
+
+    public static byte[] Load(ReadOnlySpan<byte> data, out int width, out int height)
+    {
+        if (data.IsEmpty) throw new InvalidDataException("The image data is empty");
+
+        fixed (byte* buffer = data)
+        {
+            var pointer = (nint)buffer;
+            var length = (uint)data.Length;
+
+            return Decode((factory, owned) =>
+            {
+                factory.CreateStream(out var stream);
+                owned.Add(stream);
+
+                stream.InitializeFromMemory(pointer, length);
+                factory.CreateDecoderFromStream(stream, nint.Zero, MetadataCacheOnDemand, out var decoder);
+
+                return decoder;
+            }, out width, out height);
+        }
+    }
+
+    public static byte[] LoadIcon(nint hIcon, out int width, out int height)
     {
         var uninitialize = InitializeCom();
-
         IWICImagingFactory? factory = null;
-        IWICBitmapDecoder? decoder = null;
-        IWICBitmapFrameDecode? frame = null;
-        IWICFormatConverter? converter = null;
+        IWICBitmapSource? bitmap = null;
 
         try
         {
             factory = CreateFactory();
+            factory.CreateBitmapFromHICON(hIcon, out bitmap);
 
-            factory.CreateDecoderFromFilename(path, nint.Zero, GenericRead, MetadataCacheOnDemand, out decoder);
+            return CopyPremultiplied(factory, bitmap, out width, out height);
+        }
+        finally
+        {
+            Com.Release(bitmap);
+            Com.Release(factory);
+            if (uninitialize) PInvoke.CoUninitialize();
+        }
+    }
+
+    private static byte[] Decode(Func<IWICImagingFactory, List<object>, IWICBitmapDecoder> createDecoder, out int width, out int height)
+    {
+        var uninitialize = InitializeCom();
+        var owned = new List<object>();
+        IWICImagingFactory? factory = null;
+        IWICBitmapDecoder? decoder = null;
+        IWICBitmapFrameDecode? frame = null;
+
+        try
+        {
+            factory = CreateFactory();
+            decoder = createDecoder(factory, owned);
             decoder.GetFrame(0, out frame);
 
+            return CopyPremultiplied(factory, frame, out width, out height);
+        }
+        catch (Exception ex) when (ex is COMException or ArgumentException)
+        {
+            throw new InvalidDataException("Windows could not decode the image", ex);
+        }
+        finally
+        {
+            Com.Release(frame);
+            Com.Release(decoder);
+            foreach (var item in owned) Com.Release(item);
+            Com.Release(factory);
+            if (uninitialize) PInvoke.CoUninitialize();
+        }
+    }
+
+    private static byte[] CopyPremultiplied(IWICImagingFactory factory, IWICBitmapSource frame, out int width, out int height)
+    {
+        IWICFormatConverter? converter = null;
+
+        try
+        {
             IWICBitmapSource source = frame;
 
             frame.GetPixelFormat(out var format);
-
             if (format != PixelFormat32bppPBGRA)
             {
                 factory.CreateFormatConverter(out converter);
                 converter.Initialize(frame, PixelFormat32bppPBGRA, DitherTypeNone, nint.Zero, 0.0, PaletteTypeCustom);
-
                 source = converter;
             }
 
             source.GetSize(out var w, out var h);
-            if (w == 0 || h == 0) throw new InvalidDataException($"The image '{path}' is empty");
+            if (w == 0 || h == 0) throw new InvalidDataException("The image is empty");
 
             var size = (long)w * h * 4;
-            if (size > int.MaxValue) throw new InvalidDataException($"The image '{path}' is too large");
+            if (size > int.MaxValue) throw new InvalidDataException("The image is too large");
 
             var pixels = GC.AllocateUninitializedArray<byte>((int)size);
 
@@ -74,12 +143,7 @@ internal static unsafe class Wic
         }
         finally
         {
-            if (converter is not null) Com.Release(converter);
-            if (frame is not null) Com.Release(frame);
-            if (decoder is not null) Com.Release(decoder);
-            if (factory is not null) Com.Release(factory);
-
-            if (uninitialize) PInvoke.CoUninitialize();
+            Com.Release(converter);
         }
     }
 

@@ -4,141 +4,99 @@ using DotTray.Direct.Coloring;
 using DotTray.Direct.Context;
 using DotTray.Direct.Interaction;
 using DotTray.Direct.Primitives;
+using DotTray.Direct.Styling;
 using DotTray.Direct.Typography;
 
 /// <summary>
-/// Represents a popup menu item
+/// A menu item with a text, laid out like a Windows 11 menu item
 /// </summary>
+/// <remarks>
+/// An item has a column for icons and check marks, the <see cref="Text"/> and a column for the <see cref="ShortcutText"/> or the submenu arrow. Everything not set on the item comes from the <see cref="PopupStyle"/> of its menu
+/// </remarks>
 public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
 {
-    private const float ArrowWidthRatio = 2f / 3f;
-    private const float ArrowGapRatio = 1f;
-    private const float ArrowRightPaddingRatio = 0.2f;
+    private const float ArrowWidthRatio = 0.6f;
     private const float StrokeScale = 1.5f;
 
     private bool isFocused;
 
     /// <summary>
-    /// The background brush matching the current state (disabled, focused or normal)
+    /// Whether the item has the focus
     /// </summary>
-    protected virtual IDirectBrush CurrentBackground => IsDisabled
-        ? (BackgroundDisabled ?? DirectDefaultStyles.ItemBackgroundDisabled)
-        : (isFocused ? (BackgroundHover ?? DirectDefaultStyles.ItemBackgroundHover) : (Background ?? DirectDefaultStyles.ItemBackground));
+    protected bool IsFocused => isFocused;
 
     /// <summary>
-    /// The foreground brush matching the current state (disabled, focused or normal)
-    /// </summary>
-    protected virtual IDirectBrush CurrentForeground => IsDisabled
-        ? (ForegroundDisabled ?? DirectDefaultStyles.ItemForegroundDisabled)
-        : (isFocused ? (ForegroundHover ?? DirectDefaultStyles.ItemForegroundHover) : (Foreground ?? DirectDefaultStyles.ItemForeground));
-
-    /// <summary>
-    /// Fires for every interaction aimed at this instance, after <see cref="OnInteraction(ItemInteraction)"/>
+    /// Called on the popup thread for every interaction with the item, after <see cref="OnInteraction(ItemInteraction)"/>
     /// </summary>
     /// <remarks>
-    /// Set <see cref="ItemInteraction.Handled"/> to stop the default action of the menu for the interaction.<br/>
-    /// A disabled item does not raise this
+    /// Use <see cref="InteractionExtensions.IsActivation(ItemInteraction)"/> to react to clicks, and set <see cref="ItemInteraction.Handled"/> to prevent the default action. Not called while the item is disabled
     /// </remarks>
     public Action<ItemInteraction>? Interacted { get; set; }
 
     /// <summary>
-    /// The background color, or <see langword="null"/> to inherit from <see cref="DirectDefaultStyles.ItemBackground"/>
+    /// The background, or <see langword="null"/> to use <see cref="PopupStyle.ItemBackground"/>
     /// </summary>
-    public virtual IDirectBrush? Background
+    public IDirectBrush? Background
     {
         get;
-        set
-        {
-            if (EqualityComparer<IDirectBrush?>.Default.Equals(field, value)) return;
-
-            field = value;
-            Update();
-        }
-    } = null;
+        set => SetVisual(ref field, value);
+    }
 
     /// <summary>
-    /// The foreground color, or <see langword="null"/> to inherit from <see cref="DirectDefaultStyles.ItemForeground"/>
+    /// The foreground, or <see langword="null"/> to use <see cref="PopupStyle.ItemForeground"/>
     /// </summary>
-    public virtual IDirectBrush? Foreground
+    public IDirectBrush? Foreground
     {
         get;
-        set
-        {
-            if (EqualityComparer<IDirectBrush?>.Default.Equals(field, value)) return;
-
-            field = value;
-            Update();
-        }
-    } = null;
+        set => SetVisual(ref field, value);
+    }
 
     /// <summary>
-    /// The background hover color, or <see langword="null"/> to inherit from <see cref="DirectDefaultStyles.ItemBackgroundHover"/>
+    /// The background while focused, or <see langword="null"/> to use <see cref="PopupStyle.ItemBackgroundHover"/>
     /// </summary>
-    public virtual IDirectBrush? BackgroundHover
+    public IDirectBrush? BackgroundHover
     {
         get;
-        set
-        {
-            if (EqualityComparer<IDirectBrush?>.Default.Equals(field, value)) return;
-
-            field = value;
-            Update();
-        }
-    } = null;
+        set => SetVisual(ref field, value);
+    }
 
     /// <summary>
-    /// The foreground hover color, or <see langword="null"/> to inherit from <see cref="DirectDefaultStyles.ItemForegroundHover"/>
+    /// The foreground while focused, or <see langword="null"/> to use <see cref="PopupStyle.ItemForegroundHover"/>
     /// </summary>
-    public virtual IDirectBrush? ForegroundHover
+    public IDirectBrush? ForegroundHover
     {
         get;
-        set
-        {
-            if (EqualityComparer<IDirectBrush?>.Default.Equals(field, value)) return;
-
-            field = value;
-            Update();
-        }
-    } = null;
+        set => SetVisual(ref field, value);
+    }
 
     /// <summary>
-    /// The background disabled color, or <see langword="null"/> to inherit from <see cref="DirectDefaultStyles.ItemBackgroundDisabled"/>
+    /// The background while disabled, or <see langword="null"/> to use <see cref="PopupStyle.ItemBackgroundDisabled"/>
     /// </summary>
-    public virtual IDirectBrush? BackgroundDisabled
+    public IDirectBrush? BackgroundDisabled
     {
         get;
-        set
-        {
-            if (EqualityComparer<IDirectBrush?>.Default.Equals(field, value)) return;
-
-            field = value;
-            Update();
-        }
-    } = null;
+        set => SetVisual(ref field, value);
+    }
 
     /// <summary>
-    /// The foreground disabled color, or <see langword="null"/> to inherit from <see cref="DirectDefaultStyles.ItemForegroundDisabled"/>
+    /// The foreground while disabled, or <see langword="null"/> to use <see cref="PopupStyle.ItemForegroundDisabled"/>
     /// </summary>
-    public virtual IDirectBrush? ForegroundDisabled
+    public IDirectBrush? ForegroundDisabled
     {
         get;
-        set
-        {
-            if (EqualityComparer<IDirectBrush?>.Default.Equals(field, value)) return;
-
-            field = value;
-            Update();
-        }
-    } = null;
+        set => SetVisual(ref field, value);
+    }
 
     /// <summary>
-    /// The displayed text
+    /// The text
     /// </summary>
-    public virtual string Text
+    /// <exception cref="ArgumentNullException"></exception>
+    public string Text
     {
         get;
         set
         {
+            ArgumentNullException.ThrowIfNull(value);
             if (string.Equals(field, value, StringComparison.Ordinal)) return;
 
             field = value;
@@ -147,43 +105,43 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
     } = "";
 
     /// <summary>
-    /// The text info used to display the text
+    /// The text style, or <see langword="null"/> to use <see cref="PopupStyle.TextInfo"/>
     /// </summary>
-    public virtual TextInfo TextInfo
+    public TextInfo? TextInfo
     {
         get;
         set
         {
-            if (field.Equals(value)) return;
+            if (Equals(field, value)) return;
 
             field = value;
             Update();
         }
-    } = TextInfo.Default;
+    }
 
     /// <summary>
-    /// <see langword="true"/> to disable this instance, otherwise <see langword="false"/>
-    /// </summary>
-    public virtual bool IsDisabled
-    {
-        get;
-        set
-        {
-            if (field.Equals(value)) return;
-
-            field = value;
-            if (field) isFocused = false;
-            Update();
-        }
-    } = false;
-
-    /// <summary>
-    /// The key that activates this instance while the menu is open, or <see langword="null"/> for none
+    /// A hint like <c>Ctrl+S</c> at the end of the item, or <see langword="null"/> for none
     /// </summary>
     /// <remarks>
-    /// The first occurrence of the key in <see cref="Text"/> is underlined while the access keys are shown. The key works even if it is not part of the text
+    /// Only shown, the shortcut itself has to be handled by the application. Hidden while the item has a submenu
     /// </remarks>
-    public virtual char? AccessKey
+    public string? ShortcutText
+    {
+        get;
+        set
+        {
+            if (string.IsNullOrEmpty(value)) value = null;
+            if (string.Equals(field, value, StringComparison.Ordinal)) return;
+
+            field = value;
+            Update();
+        }
+    }
+
+    /// <summary>
+    /// Whether the item is disabled
+    /// </summary>
+    public bool IsDisabled
     {
         get;
         set
@@ -191,21 +149,42 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
             if (field == value) return;
 
             field = value;
-            Update();
+            if (field) isFocused = false;
+            Invalidate();
         }
-    } = null;
+    }
 
     /// <summary>
-    /// The submenu of this instance
+    /// The key that activates the item while the menu is open, or <see langword="null"/> for none
     /// </summary>
     /// <remarks>
-    /// If <see cref="PopupMenu.Items"/> is empty, no submenu popup will appear and no arrow is shown.<br/>
-    /// Use <see cref="SetSubmenu{TMenu}(Action{TMenu}?)"/> to use your own type of menu
+    /// Its first occurrence in <see cref="Text"/> is underlined while access keys are shown. The key also works if the text doesn't contain it
+    /// </remarks>
+    public char? AccessKey
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+
+            field = value;
+            Invalidate();
+        }
+    }
+
+    /// <inheritdoc/>
+    public bool StaysOpenOnActivation { get; set; }
+
+    /// <summary>
+    /// The submenu
+    /// </summary>
+    /// <remarks>
+    /// An empty submenu doesn't open and shows no arrow. Use <see cref="SetSubmenu{TMenu}(Action{TMenu}?)"/> for a custom menu type
     /// </remarks>
     public PopupMenu Submenu { get; private set; } = new PopupMenu();
 
     /// <summary>
-    /// Default configuration for <see cref="MenuItem"/>
+    /// Creates an empty item
     /// </summary>
     public MenuItem() { }
 
@@ -213,11 +192,11 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
     /// Replaces <see cref="Submenu"/> with a new menu of type <typeparamref name="TMenu"/>
     /// </summary>
     /// <remarks>
-    /// This works inside the configuration of the item and afterwards. The previous submenu and its items are discarded
+    /// The previous submenu and its items are discarded
     /// </remarks>
     /// <typeparam name="TMenu">The type of the menu</typeparam>
-    /// <param name="configure">The configuration of the menu</param>
-    /// <returns>The created menu</returns>
+    /// <param name="configure">Configures the menu</param>
+    /// <returns>The new menu</returns>
     public TMenu SetSubmenu<TMenu>(Action<TMenu>? configure = null) where TMenu : PopupMenu, new()
     {
         var menu = new TMenu();
@@ -232,39 +211,146 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
         return menu;
     }
 
+    /// <summary>
+    /// The text style for <paramref name="style"/>
+    /// </summary>
+    /// <param name="style">The style of the menu</param>
+    /// <returns><see cref="TextInfo"/> if it is set, otherwise <see cref="PopupStyle.TextInfo"/></returns>
+    protected TextInfo GetTextInfo(PopupStyle style) => TextInfo ?? style.TextInfo;
+
+    /// <summary>
+    /// The background for the current state
+    /// </summary>
+    /// <param name="style">The style of the menu</param>
+    /// <returns>The brush</returns>
+    protected virtual IDirectBrush GetCurrentBackground(PopupStyle style) => IsDisabled
+        ? (BackgroundDisabled ?? style.ItemBackgroundDisabled)
+        : (isFocused ? (BackgroundHover ?? style.ItemBackgroundHover) : (Background ?? style.ItemBackground));
+
+    /// <summary>
+    /// The foreground for the current state
+    /// </summary>
+    /// <param name="style">The style of the menu</param>
+    /// <returns>The brush</returns>
+    protected virtual IDirectBrush GetCurrentForeground(PopupStyle style) => IsDisabled
+        ? (ForegroundDisabled ?? style.ItemForegroundDisabled)
+        : (isFocused ? (ForegroundHover ?? style.ItemForegroundHover) : (Foreground ?? style.ItemForeground));
+
     /// <inheritdoc/>
     internal protected override void Prepare() => isFocused = false;
 
     /// <summary>
-    /// Measures the content area, which is the <see cref="Text"/> by default
+    /// Measures the content, <see cref="Text"/> by default
     /// </summary>
-    /// <param name="context">Context for measuring this instance</param>
-    /// <returns>The size the content needs, in DIPs</returns>
+    /// <param name="context">The measuring context</param>
+    /// <returns>The size, in DIPs</returns>
     protected virtual Dim MeasureContent(MeasuringContext context)
     {
-        var text = context.MeasureText(Text, TextInfo);
-        return new Dim((int)MathF.Ceiling(text.Width * 1.05f), (int)MathF.Ceiling(text.Height * 1.05f));
+        var textInfo = GetTextInfo(context.Style);
+        var text = context.MeasureText(Text, textInfo);
+        var lineHeight = context.GetFontMetrics(textInfo).LineHeight;
+
+        return new Dim((int)MathF.Ceiling(text.Width), (int)MathF.Ceiling(MathF.Max(text.Height, lineHeight)));
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The trailing column holds the submenu arrow or the <see cref="ShortcutText"/>
+    /// </remarks>
+    internal protected override ItemColumns MeasureColumns(MeasuringContext context)
+    {
+        var textInfo = GetTextInfo(context.Style);
+
+        if (!Submenu.Items.IsEmpty) return new ItemColumns(0, (int)MathF.Ceiling(GetArrowSize(context.GetFontMetrics(textInfo)).Width));
+        if (ShortcutText is not null) return new ItemColumns(0, (int)MathF.Ceiling(context.MeasureText(ShortcutText, textInfo).Width));
+
+        return ItemColumns.None;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The content size plus the padding and the shared columns
+    /// </remarks>
+    internal protected override Dim Measure(MeasuringContext context)
+    {
+        var style = context.Style;
+        var content = MeasureContent(context);
+
+        var width = style.ItemHorizontalPadding * 2 + LeadingSpan(context) + content.Width + TrailingSpan(context);
+        var height = Math.Max(content.Height, context.LeadingColumnWidth) + style.ItemVerticalPadding * 2;
+
+        return new Dim(width, height);
     }
 
     /// <summary>
-    /// Draws the background of the whole item
+    /// Draws the background, a rounded rectangle with <see cref="PopupStyle.ItemCornerRadius"/> by default
     /// </summary>
-    /// <param name="context">Context for drawing this instance</param>
-    /// <param name="bounds">The bounds of the whole item</param>
-    protected virtual void DrawBackground(DrawingContext context, Rect bounds) => context.FillRect(bounds, CurrentBackground);
+    /// <param name="context">The drawing context</param>
+    /// <param name="bounds">The bounds of the item</param>
+    protected virtual void DrawBackground(DrawingContext context, Rect bounds)
+    {
+        var brush = GetCurrentBackground(context.Style);
+        var radius = context.Style.ItemCornerRadius;
+
+        if (radius > 0f) context.FillRoundedRect(bounds, radius, brush);
+        else context.FillRect(bounds, brush);
+    }
 
     /// <summary>
-    /// Draws the content area, which is <see cref="Text"/> by default
+    /// Draws the column at the start of the item, nothing by default
     /// </summary>
-    /// <param name="context">Context for drawing this instance</param>
-    /// <param name="bounds">The bounds of the content area, spanning the full item height</param>
-    protected virtual void DrawContent(DrawingContext context, Rect bounds) => DrawText(context, bounds, CurrentForeground);
+    /// <remarks>
+    /// The bounds are mirrored in a right-to-left menu and empty if no item needs the column
+    /// </remarks>
+    /// <param name="context">The drawing context</param>
+    /// <param name="bounds">The bounds of the column</param>
+    protected virtual void DrawLeadingColumn(DrawingContext context, Rect bounds) { }
 
     /// <summary>
-    /// Draws <see cref="Text"/> and underlines the <see cref="AccessKey"/> while <see cref="DrawingContext.MnemonicsVisible"/> is <see langword="true"/>
+    /// Draws the content, <see cref="Text"/> by default
     /// </summary>
-    /// <param name="context">Context for drawing this instance</param>
-    /// <param name="bounds">The bounds the text is drawn into</param>
+    /// <param name="context">The drawing context</param>
+    /// <param name="bounds">The bounds of the content</param>
+    protected virtual void DrawContent(DrawingContext context, Rect bounds) => DrawText(context, bounds, GetCurrentForeground(context.Style));
+
+    /// <summary>
+    /// Draws the column at the end of the item, the submenu arrow or the <see cref="ShortcutText"/> by default
+    /// </summary>
+    /// <remarks>
+    /// The bounds are mirrored in a right-to-left menu and empty if no item needs the column
+    /// </remarks>
+    /// <param name="context">The drawing context</param>
+    /// <param name="bounds">The bounds of the column</param>
+    protected virtual void DrawTrailingColumn(DrawingContext context, Rect bounds)
+    {
+        if (bounds.Width <= 0) return;
+
+        var style = context.Style;
+        var textInfo = GetTextInfo(style);
+
+        if (!Submenu.Items.IsEmpty)
+        {
+            var metrics = context.GetFontMetrics(textInfo);
+            var arrow = GetArrowSize(metrics);
+
+            var x = context.IsRightToLeft ? bounds.Left : bounds.Right - arrow.Width;
+            var box = new RectF(x, bounds.Top + metrics.CapCenterIn(bounds.Height) - arrow.Height / 2f, arrow.Width, arrow.Height);
+
+            context.DrawChevron(box, GetCurrentForeground(style), context.IsRightToLeft ? Direction.Left : Direction.Right, metrics.StrokeThicknessOrEstimate * StrokeScale);
+            return;
+        }
+
+        if (ShortcutText is null) return;
+
+        var brush = IsDisabled ? (ForegroundDisabled ?? style.ItemForegroundDisabled) : style.ItemSecondaryForeground;
+        context.WriteRect(bounds, ShortcutText, textInfo with { Align = TextAlign.Right }, brush);
+    }
+
+    /// <summary>
+    /// Draws <see cref="Text"/> and underlines the <see cref="AccessKey"/> while access keys are shown
+    /// </summary>
+    /// <param name="context">The drawing context</param>
+    /// <param name="bounds">The bounds of the text</param>
     /// <param name="brush">The brush of the text</param>
     protected virtual void DrawText(DrawingContext context, Rect bounds, IDirectBrush brush)
     {
@@ -276,56 +362,40 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
             if (index >= 0) underline = index;
         }
 
-        context.WriteRect(bounds, Text, TextInfo, brush, underline);
+        context.WriteRect(bounds, Text, GetTextInfo(context.Style), brush, underline);
     }
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The size is <see cref="MeasureContent(MeasuringContext)"/> plus the space of the submenu arrow, if there is one
-    /// </remarks>
-    internal protected override Dim Measure(MeasuringContext context)
-    {
-        var content = MeasureContent(context);
-        return Submenu.Items.IsEmpty ? content : new Dim(content.Width + GetArrowReservedWidth(context.GetFontMetrics(TextInfo)), content.Height);
-    }
-
-    /// <inheritdoc/>
-    /// <remarks>
-    /// Draws the background, then the content into the bounds left over by the submenu arrow, then the arrow
+    /// Draws the background, the leading column, the content and the trailing column
     /// </remarks>
     internal protected override void Draw(DrawingContext context)
     {
+        var style = context.Style;
         var bounds = context.ItemBounds;
 
         DrawBackground(context, bounds);
 
-        if (Submenu.Items.IsEmpty)
-        {
-            DrawContent(context, bounds);
-            return;
-        }
+        var padding = style.ItemHorizontalPadding;
+        var leading = LeadingSpan(context);
+        var trailing = TrailingSpan(context);
 
-        var metrics = context.GetFontMetrics(TextInfo);
-        GetArrowMetrics(metrics, out var arrowWidth, out var arrowHeight, out _, out var padding);
+        var leadingBounds = new Rect(bounds.X + padding, bounds.Y, context.LeadingColumnWidth, bounds.Height);
+        var contentBounds = new Rect(bounds.X + padding + leading, bounds.Y, Math.Max(0, bounds.Width - padding * 2 - leading - trailing), bounds.Height);
+        var trailingBounds = new Rect(bounds.Right - padding - context.TrailingColumnWidth, bounds.Y, context.TrailingColumnWidth, bounds.Height);
 
-        var contentWidth = bounds.Width - GetArrowReservedWidth(metrics);
-        DrawContent(context, new Rect(bounds.X, bounds.Y, contentWidth, bounds.Height));
-
-        context.DrawChevron(new RectF(
-            bounds.Right - padding - arrowWidth,
-            bounds.Top + metrics.CapCenterIn(bounds.Height) - arrowHeight / 2f,
-            arrowWidth,
-            arrowHeight), CurrentForeground, Direction.Right, metrics.StrokeThicknessOrEstimate * StrokeScale);
+        DrawLeadingColumn(context, context.Mirror(leadingBounds));
+        DrawContent(context, context.Mirror(contentBounds));
+        DrawTrailingColumn(context, context.Mirror(trailingBounds));
     }
 
     /// <summary>
-    /// Called for every interaction aimed at this instance, before <see cref="Interacted"/>
+    /// Called for every interaction with the item, before <see cref="Interacted"/>
     /// </summary>
     /// <remarks>
-    /// Override this to give an item behavior of its own. A disabled item is not interacted with.<br/>
-    /// Setting <see cref="ItemInteraction.Handled"/> here stops the default action of the menu, same as in <see cref="Interacted"/>
+    /// Override to give an item its own behavior. Not called while the item is disabled
     /// </remarks>
-    /// <param name="interaction">The interaction that occurred</param>
+    /// <param name="interaction">The interaction</param>
     protected virtual void OnInteraction(ItemInteraction interaction) { }
 
     void IInteractive.OnInteraction(ItemInteraction interaction)
@@ -340,12 +410,12 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
         {
             case FocusGained:
                 isFocused = true;
-                Update();
+                Invalidate();
                 break;
 
             case FocusLost:
                 isFocused = false;
-                Update();
+                Invalidate();
                 break;
         }
 
@@ -353,19 +423,21 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
         Interacted?.Invoke(interaction);
     }
 
-    private static int GetArrowReservedWidth(FontMetrics metrics)
+    private static int LeadingSpan(ContextBase context) => context.LeadingColumnWidth > 0 ? context.LeadingColumnWidth + context.Style.ColumnSpacing : 0;
+
+    private static int TrailingSpan(ContextBase context) => context.TrailingColumnWidth > 0 ? context.TrailingColumnWidth + context.Style.ColumnSpacing * 2 : 0;
+
+    private static DimF GetArrowSize(FontMetrics metrics)
     {
-        GetArrowMetrics(metrics, out var width, out _, out var gap, out var padding);
-        return (int)MathF.Ceiling(gap + width + padding);
+        var height = metrics.CapHeightOrEstimate;
+        return new DimF(height * ArrowWidthRatio, height);
     }
 
-    private static void GetArrowMetrics(FontMetrics metrics, out float width, out float height, out float gap, out float padding)
+    private void SetVisual(ref IDirectBrush? field, IDirectBrush? value)
     {
-        var cap = metrics.CapHeightOrEstimate;
+        if (EqualityComparer<IDirectBrush?>.Default.Equals(field, value)) return;
 
-        height = cap;
-        width = height * ArrowWidthRatio;
-        gap = cap * ArrowGapRatio;
-        padding = cap * ArrowRightPaddingRatio;
+        field = value;
+        Invalidate();
     }
 }

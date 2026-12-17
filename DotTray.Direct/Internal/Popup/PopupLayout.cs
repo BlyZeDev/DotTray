@@ -1,13 +1,12 @@
 ﻿namespace DotTray.Direct.Internal.Popup;
 
 using DotTray.Direct.Context;
-using DotTray.Direct.Internal.Rendering;
 using DotTray.Direct.Items;
 using DotTray.Direct.Primitives;
 
 internal sealed class PopupLayout
 {
-    public static PopupLayout Empty { get; } = new PopupLayout(Dim.Empty, []);
+    public static PopupLayout Empty { get; } = new PopupLayout(Dim.Empty, [], ItemColumns.None);
 
     private readonly ItemLayout[] _items;
 
@@ -15,25 +14,36 @@ internal sealed class PopupLayout
 
     public ReadOnlySpan<ItemLayout> Items => _items;
 
-    private PopupLayout(Dim size, ItemLayout[] items)
+    public ItemColumns Columns { get; }
+
+    private PopupLayout(Dim size, ItemLayout[] items, ItemColumns columns)
     {
         Size = size;
         _items = items;
+        Columns = columns;
     }
 
     public static PopupLayout Measure(ReadOnlySpan<MenuItemBase> items, MeasuringContext measuring, int padding)
     {
+        var columns = ItemColumns.None;
+
+        for (var i = 0; i < items.Length; i++)
+        {
+            columns = ItemColumns.Max(columns, items[i].MeasureColumns(measuring));
+        }
+
+        measuring.LeadingColumnWidth = Math.Max(0, columns.Leading);
+        measuring.TrailingColumnWidth = Math.Max(0, columns.Trailing);
+
         var maxWidth = 0;
-        var totalHeight = 0;
         Span<int> heights = items.Length > 16 ? new int[items.Length] : stackalloc int[items.Length];
 
         for (var i = 0; i < items.Length; i++)
         {
             var size = items[i].Measure(measuring);
 
-            heights[i] = size.Height;
+            heights[i] = Math.Max(0, size.Height);
             maxWidth = Math.Max(maxWidth, size.Width);
-            totalHeight += size.Height;
         }
 
         var layout = new ItemLayout[items.Length];
@@ -52,7 +62,7 @@ internal sealed class PopupLayout
             itemTop += heights[i];
         }
 
-        return new PopupLayout(new Dim(maxWidth + padding * 2, totalHeight + padding * 2), layout);
+        return new PopupLayout(new Dim(maxWidth + padding * 2, itemTop + padding), layout, new ItemColumns(measuring.LeadingColumnWidth, measuring.TrailingColumnWidth));
     }
 
     public int IndexOf(MenuItemBase? item)
@@ -62,26 +72,6 @@ internal sealed class PopupLayout
         for (var i = 0; i < _items.Length; i++)
         {
             if (ReferenceEquals(_items[i].Item, item)) return i;
-        }
-
-        return -1;
-    }
-
-    public Rect BoundsOf(MenuItemBase item)
-    {
-        var index = IndexOf(item);
-        return index >= 0 ? _items[index].Bounds : default;
-    }
-
-    public int HitTest(Pos pixel, float scale)
-    {
-        for (var i = 0; i < _items.Length; i++)
-        {
-            if (_items[i].Interactive is null) continue;
-
-            var bounds = _items[i].Bounds;
-            if (pixel.X >= PixelGrid.ToPixel(bounds.Left, scale) && pixel.X < PixelGrid.ToPixel(bounds.Right, scale) &&
-                pixel.Y >= PixelGrid.ToPixel(bounds.Top, scale) && pixel.Y < PixelGrid.ToPixel(bounds.Bottom, scale)) return i;
         }
 
         return -1;

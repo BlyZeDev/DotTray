@@ -1,12 +1,12 @@
 ﻿namespace DotTray.Direct.Typography;
 
 /// <summary>
-/// Thrown when a system font family isn't installed
+/// Thrown when a font family isn't installed
 /// </summary>
 public sealed class FontNotFoundException : Exception
 {
     /// <summary>
-    /// The family that wasn't found
+    /// The missing family
     /// </summary>
     public string Family { get; }
 
@@ -14,8 +14,8 @@ public sealed class FontNotFoundException : Exception
     public override string Message => $"The font family '{Family}' was not found";
 
     /// <summary>
-    /// Initializes a new <see cref="FontNotFoundException"/>
+    /// Creates the exception for <paramref name="family"/>
     /// </summary>
-    /// <param name="family">The font family that wasn't found</param>
+    /// <param name="family">The missing family</param>
     public FontNotFoundException(string family) => Family = family;
 }

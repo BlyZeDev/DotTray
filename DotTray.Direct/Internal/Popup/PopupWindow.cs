@@ -6,23 +6,30 @@ using DotTray.Direct.Interaction;
 using DotTray.Direct.Internal.Rendering;
 using DotTray.Direct.Items;
 using DotTray.Direct.Primitives;
+using DotTray.Direct.Styling;
 using System.Runtime.InteropServices;
 
-internal sealed class PopupWindow
+internal sealed class PopupWindow : IDisposable
 {
     private const float BaseDpi = 96f;
     private const nint OpenTimerId = 1;
     private const nint CloseTimerId = 2;
     private const nint SettleTimerId = 3;
     private const nint HideTimerId = 4;
+    private const nint ScrollTimerId = 5;
 
     private const double AnimationSlackMilliseconds = 20d;
+    private const uint ScrollIntervalMilliseconds = 60;
+    private const int ScrollButtonHeight = 16;
+    private const int WheelDelta = 120;
+    private const uint WheelPageScroll = uint.MaxValue;
 
     private const uint WM_APP_LAYOUT = PInvoke.WM_APP + 0x2000;
 
     private readonly PopupSession _session;
     private readonly PopupMenu _menu;
     private readonly Rect _anchor;
+    private readonly Rect? _exclude;
     private readonly bool _selectFirstItem;
     private readonly float _dpi;
     private readonly float _scale;
@@ -30,13 +37,19 @@ internal sealed class PopupWindow
     private readonly HashSet<MenuItemBase> _prepared = new HashSet<MenuItemBase>(ReferenceEqualityComparer.Instance);
     private GCHandle handle;
 
+    private PopupStyle style = null!;
     private PopupLayout layout = PopupLayout.Empty;
+    private Dim windowSize;
+    private ScrollState scroll;
+    private int scrollHover;
+    private int wheelRemainder;
     private MenuItemBase? focused;
     private MenuItemBase? pointerItem;
     private MenuItemBase? scheduledSubmenu;
     private (PopupWindow? Window, MenuItemBase? Owner) openSubmenu;
     private bool openTimerActive;
     private bool closeTimerActive;
+    private bool scrollTimerActive;
     private PointerState pointer;
     private PopupShadow shadow = PopupShadow.None;
     private PixelMargins margins;
@@ -52,12 +65,13 @@ internal sealed class PopupWindow
 
     public Rect ScreenBounds { get; private set; }
 
-    public PopupWindow(PopupSession session, PopupWindow? parent, PopupMenu menu, Rect anchorScreenRect, bool selectFirstItem)
+    public PopupWindow(PopupSession session, PopupWindow? parent, PopupMenu menu, Rect anchorScreenRect, Rect? exclude, bool selectFirstItem)
     {
         _session = session;
         Parent = parent;
         _menu = menu;
         _anchor = anchorScreenRect;
+        _exclude = exclude;
         _selectFirstItem = selectFirstItem;
 
         handle = GCHandle.Alloc(this);
@@ -93,16 +107,18 @@ internal sealed class PopupWindow
             _surface.Resize(content.Width, content.Height, _dpi);
 
             _menu.Updated += RequestLayout;
+            _menu.Invalidated += Invalidate;
 
             ApplyWindowPos(content, window);
         }
         catch
         {
-            _menu.Updated -= RequestLayout;
-            PInvoke.DestroyWindow(HWnd);
+            Dispose();
             throw;
         }
     }
+
+    public bool IsRightToLeft => style.FlowDirection == FlowDirection.RightToLeft;
 
     public void Show(bool activate)
     {
@@ -121,11 +137,22 @@ internal sealed class PopupWindow
 
     public void Close() => PInvoke.PostMessage(HWnd, PInvoke.WM_CLOSE, nint.Zero, nint.Zero);
 
+    public void Dispose()
+    {
+        if (destroyed) return;
+
+        PInvoke.DestroyWindow(HWnd);
+
+        if (!destroyed) HandleDestroy();
+    }
+
     public TimeSpan BeginHide()
     {
         if (destroyed) return TimeSpan.Zero;
 
         PInvoke.KillTimer(HWnd, SettleTimerId);
+        KillScrollTimer();
+
         return _surface.IsLost ? TimeSpan.Zero : StartAnimation(PopupAnimationPhase.Close);
     }
 
@@ -160,7 +187,9 @@ internal sealed class PopupWindow
         var moved = state.Dip.X != pointer.Dip.X || state.Dip.Y != pointer.Dip.Y;
         pointer = state;
 
-        var hit = HitItem(pixel);
+        UpdateScrollHover(ScrollButtonAt(state.Dip));
+
+        var hit = HitItem(state.Dip);
 
         if (!ReferenceEquals(hit, pointerItem))
         {
@@ -180,6 +209,8 @@ internal sealed class PopupWindow
 
     public void HandlePointerLeft()
     {
+        UpdateScrollHover(0);
+
         if (pointerItem is not null)
         {
             var previous = pointerItem;
@@ -209,13 +240,26 @@ internal sealed class PopupWindow
         var state = new PointerState(screen, ToDipPoint(pixel), buttons, modifiers);
         pointer = state;
 
-        var item = HitItem(pixel);
+        var button = ScrollButtonAt(state.Dip);
+        if (button != 0)
+        {
+            if (down && changed == MouseButtons.Left) ScrollByItems(button);
+            return;
+        }
+
+        var item = HitItem(state.Dip);
         if (item is null) return;
 
-        MouseInteraction interaction = down ? MakeDown(item, state, changed) : MakeUp(item, state, changed);
-        Deliver(item, interaction);
+        if (down)
+        {
+            Deliver(item, MakeDown(item, state, changed));
+            return;
+        }
 
-        if (!down && changed == MouseButtons.Left && !interaction.Handled) Activate(item, false);
+        var up = MakeUp(item, state, changed);
+
+        if (changed == MouseButtons.Left) Activate(item, up, false);
+        else Deliver(item, up);
     }
 
     public void HandlePointerWheel(Pos screen, MouseButtons buttons, KeyModifiers modifiers, int delta, bool horizontal)
@@ -224,18 +268,25 @@ internal sealed class PopupWindow
         var state = new PointerState(screen, ToDipPoint(pixel), buttons, modifiers);
         pointer = state;
 
-        var item = HitItem(pixel);
-        if (item is null) return;
+        var item = HitItem(state.Dip);
 
-        Deliver(item, new MouseWheel
+        if (item is not null)
         {
-            Modifiers = state.Modifiers,
-            Position = PositionIn(item, state),
-            ScreenPosition = state.Screen,
-            Buttons = state.Buttons,
-            Delta = delta,
-            IsHorizontal = horizontal
-        });
+            var wheel = new MouseWheel
+            {
+                Modifiers = state.Modifiers,
+                Position = PositionIn(item, state),
+                ScreenPosition = state.Screen,
+                Buttons = state.Buttons,
+                Delta = delta,
+                IsHorizontal = horizontal
+            };
+            Deliver(item, wheel);
+
+            if (wheel.Handled) return;
+        }
+
+        if (!horizontal) ScrollByWheel(delta);
     }
 
     public void HandleKeyDown(Key key, bool isRepeat, KeyModifiers modifiers)
@@ -254,17 +305,28 @@ internal sealed class PopupWindow
             if (interaction.Handled) return;
         }
 
+        var forward = IsRightToLeft ? Key.Left : Key.Right;
+        var back = IsRightToLeft ? Key.Right : Key.Left;
+
         switch (key)
         {
             case Key.Down: _session.ShowMnemonics(); MoveFocus(+1); break;
             case Key.Up: _session.ShowMnemonics(); MoveFocus(-1); break;
             case Key.Home: _session.ShowMnemonics(); FocusEdge(true); break;
             case Key.End: _session.ShowMnemonics(); FocusEdge(false); break;
-            case Key.Right: _session.ShowMnemonics(); OpenFocusedSubmenu(); break;
-            case Key.Left: _session.NavigateBack(); break;
+            case Key.PageDown: _session.ShowMnemonics(); MoveFocusByPage(+1); break;
+            case Key.PageUp: _session.ShowMnemonics(); MoveFocusByPage(-1); break;
             case Key.Enter: ActivateFocused(ActivationSource.Enter); break;
             case Key.Space: ActivateFocused(ActivationSource.Space); break;
             case Key.Escape: _session.CloseFromEscape(); break;
+            default:
+                if (key == forward)
+                {
+                    _session.ShowMnemonics();
+                    OpenFocusedSubmenu();
+                }
+                else if (key == back) _session.NavigateBack();
+                break;
         }
     }
 
@@ -305,11 +367,11 @@ internal sealed class PopupWindow
 
         if (count == 1)
         {
-            if (TryFocus(items[first].Item, FocusSource.Mnemonic)) ActivateFocused(ActivationSource.Mnemonic);
+            if (TryFocusVisible(first, FocusSource.Mnemonic)) ActivateFocused(ActivationSource.Mnemonic);
             return;
         }
 
-        TryFocus(items[next >= 0 ? next : first].Item, FocusSource.Mnemonic);
+        TryFocusVisible(next >= 0 ? next : first, FocusSource.Mnemonic);
     }
 
     public nint HandleMessage(nint hWnd, uint msg, nint wParam, nint lParam)
@@ -382,17 +444,22 @@ internal sealed class PopupWindow
 
     private (Rect Content, Rect Window) ComputeLayout()
     {
+        UseStyle(_menu.ResolveStyle());
+
         var snapshot = _menu.Items.GetSnapshot();
         SyncItems(snapshot);
 
-        layout = PopupLayout.Measure(snapshot, new MeasuringContext(_surface), _menu.ResolvePadding());
+        layout = PopupLayout.Measure(snapshot, new MeasuringContext(_surface, style), style.Padding);
         DropStaleState();
 
-        shadow = _menu.ResolveShadow();
+        shadow = style.Shadow;
         margins = ShadowRenderer.GetMargins(shadow, _scale);
 
-        var pixelSize = new Dim(ToPixels(layout.Size.Width), ToPixels(layout.Size.Height));
-        var position = CalculatePosition(pixelSize);
+        var workArea = PopupPlacement.GetWorkArea(_exclude ?? _anchor);
+        UpdateScrollState(PixelGrid.ToDip(workArea.Height, _scale));
+
+        var pixelSize = new Dim(ToPixels(windowSize.Width), Math.Min(ToPixels(windowSize.Height), workArea.Height));
+        var position = CalculatePosition(pixelSize, workArea);
 
         var content = new Rect(position.X, position.Y, pixelSize.Width, pixelSize.Height);
         var window = new Rect(
@@ -402,6 +469,37 @@ internal sealed class PopupWindow
             content.Height + margins.Top + margins.Bottom);
 
         return (content, window);
+    }
+
+    private void UseStyle(PopupStyle resolved)
+    {
+        if (ReferenceEquals(style, resolved)) return;
+
+        if (style is not null) style.Changed -= RequestLayout;
+
+        style = resolved;
+        style.Changed += RequestLayout;
+    }
+
+    private void UpdateScrollState(int maxHeight)
+    {
+        var padding = style.Padding;
+        var contentHeight = layout.Size.Height;
+
+        if (contentHeight <= maxHeight || layout.Items.Length == 0)
+        {
+            scroll = default;
+            windowSize = layout.Size;
+            return;
+        }
+
+        var viewportTop = padding + ScrollButtonHeight;
+        var viewportBottom = Math.Max(viewportTop + 1, maxHeight - padding - ScrollButtonHeight);
+        var itemsHeight = contentHeight - padding * 2;
+        var maxOffset = Math.Max(0, itemsHeight - (viewportBottom - viewportTop));
+
+        scroll = new ScrollState(true, Math.Clamp(scroll.Offset, 0, maxOffset), maxOffset, viewportTop, viewportBottom);
+        windowSize = new Dim(layout.Size.Width, maxHeight);
     }
 
     private void SyncItems(MenuItemBase[] snapshot)
@@ -432,19 +530,19 @@ internal sealed class PopupWindow
         if (scheduledSubmenu is not null && layout.IndexOf(scheduledSubmenu) < 0) scheduledSubmenu = null;
     }
 
-    private Pos CalculatePosition(Dim pixelSize)
+    private Pos CalculatePosition(Dim pixelSize, Rect workArea)
     {
-        var workArea = PopupPlacement.GetWorkArea(_anchor);
-
         if (Parent is null)
         {
-            var root = PopupPlacement.ResolveRoot(_anchor, pixelSize.Width, pixelSize.Height, workArea);
-            direction = root.Y + pixelSize.Height / 2 < _anchor.Y ? Direction.Up : Direction.Down;
+            var root = PopupPlacement.ResolveRoot(_anchor, _exclude, pixelSize.Width, pixelSize.Height, workArea, IsRightToLeft);
+
+            var reference = _exclude is { } icon ? icon.Top + icon.Height / 2 : _anchor.Y;
+            direction = root.Y + pixelSize.Height / 2 < reference ? Direction.Up : Direction.Down;
 
             return root;
         }
 
-        var submenu = PopupPlacement.ResolveSubmenu(_anchor, pixelSize.Width, pixelSize.Height, workArea, _session.GetOpenWindowRects(this));
+        var submenu = PopupPlacement.ResolveSubmenu(_anchor, pixelSize.Width, pixelSize.Height, workArea, _session.GetOpenWindowRects(this), IsRightToLeft);
         direction = submenu.X + pixelSize.Width / 2 < _anchor.X + _anchor.Width / 2 ? Direction.Left : Direction.Right;
 
         return submenu;
@@ -469,14 +567,14 @@ internal sealed class PopupWindow
             shadowWindow = new PopupShadowWindow(_session.Device, _dpi);
         }
 
-        var radius = PopupCornerStyles.RadiusOf(_menu.CornerStyle) * _scale;
+        var radius = PopupCornerStyles.RadiusOf(style.CornerStyle) * _scale;
         shadowWindow.Update(window, margins, content, radius, wanted, HWnd);
     }
 
     private PosF GetAnchorPoint()
     {
-        var width = layout.Size.Width;
-        var height = layout.Size.Height;
+        var width = windowSize.Width;
+        var height = windowSize.Height;
 
         return direction switch
         {
@@ -494,10 +592,10 @@ internal sealed class PopupWindow
     {
         if (!PopupInput.AnimationsEnabled()) return TimeSpan.Zero;
 
-        var animation = phase == PopupAnimationPhase.Open ? _menu.ResolveShowAnimation() : _menu.ResolveHideAnimation();
+        var animation = phase == PopupAnimationPhase.Open ? style.ShowAnimation : style.HideAnimation;
         if (ReferenceEquals(animation, NoAnimation.Instance)) return TimeSpan.Zero;
 
-        var context = new PopupAnimationContext(phase, Parent is not null, layout.Size, direction, GetAnchorPoint());
+        var context = new PopupAnimationContext(phase, Parent is not null, windowSize, direction, GetAnchorPoint());
         animation.Apply(context);
 
         if (!context.HasAnimations) return TimeSpan.Zero;
@@ -515,8 +613,8 @@ internal sealed class PopupWindow
 
     private void DrawWindow(DrawingContext context)
     {
-        var bounds = new Rect(0, 0, layout.Size.Width, layout.Size.Height);
-        var radius = PopupCornerStyles.RadiusOf(_menu.CornerStyle);
+        var bounds = new Rect(0, 0, windowSize.Width, windowSize.Height);
+        var radius = PopupCornerStyles.RadiusOf(style.CornerStyle);
 
         if (radius > 0f) _surface.PushRoundedClip(ScreenBounds.Width / _scale, ScreenBounds.Height / _scale, radius);
 
@@ -524,14 +622,24 @@ internal sealed class PopupWindow
         {
             _menu.RenderBackground(context, bounds);
 
-            foreach (var entry in layout.Items)
+            var viewport = Viewport;
+
+            using (context.Clip(viewport))
             {
-                using (context.Clip(entry.Bounds))
+                for (var i = 0; i < layout.Items.Length; i++)
                 {
-                    context.ItemBounds = entry.Bounds;
-                    entry.Item.Draw(context);
+                    var itemBounds = VisualBounds(i);
+                    if (itemBounds.Bottom <= viewport.Top || itemBounds.Top >= viewport.Bottom) continue;
+
+                    using (context.Clip(itemBounds))
+                    {
+                        context.ItemBounds = itemBounds;
+                        layout.Items[i].Item.Draw(context);
+                    }
                 }
             }
+
+            if (scroll.Enabled) DrawScrollButtons(context);
         }
         finally
         {
@@ -541,17 +649,184 @@ internal sealed class PopupWindow
         _menu.RenderBorder(context, bounds);
     }
 
-    private MenuItemBase? HitItem(Pos clientPixel)
+    private void DrawScrollButtons(DrawingContext context)
     {
-        var index = layout.HitTest(clientPixel, _scale);
-        return index >= 0 ? layout.Items[index].Item : null;
+        var metrics = context.GetFontMetrics(style.TextInfo);
+        var height = MathF.Max(3f, metrics.CapHeightOrEstimate * 0.5f);
+        var width = height * 2f;
+        var stroke = metrics.StrokeThicknessOrEstimate * 1.5f;
+        var centerX = windowSize.Width / 2f;
+
+        var upCenter = style.Padding + ScrollButtonHeight / 2f;
+        var downCenter = windowSize.Height - style.Padding - ScrollButtonHeight / 2f;
+
+        var upBrush = scroll.Offset > 0 ? style.ItemForeground : style.ItemForegroundDisabled;
+        var downBrush = scroll.Offset < scroll.MaxOffset ? style.ItemForeground : style.ItemForegroundDisabled;
+
+        context.DrawChevron(new RectF(centerX - width / 2f, upCenter - height / 2f, width, height), upBrush, Direction.Up, stroke);
+        context.DrawChevron(new RectF(centerX - width / 2f, downCenter - height / 2f, width, height), downBrush, Direction.Down, stroke);
     }
+
+    private Rect Viewport => scroll.Enabled
+        ? new Rect(0, scroll.ViewportTop, windowSize.Width, scroll.ViewportBottom - scroll.ViewportTop)
+        : new Rect(0, 0, windowSize.Width, windowSize.Height);
+
+    private Rect VisualBounds(int index)
+    {
+        var bounds = layout.Items[index].Bounds;
+        if (!scroll.Enabled) return bounds;
+
+        return new Rect(bounds.X, bounds.Y + ScrollButtonHeight - scroll.Offset, bounds.Width, bounds.Height);
+    }
+
+    private Rect VisualBoundsOf(MenuItemBase item)
+    {
+        var index = layout.IndexOf(item);
+        return index >= 0 ? VisualBounds(index) : default;
+    }
+
+    private MenuItemBase? HitItem(Pos dip)
+    {
+        var viewport = Viewport;
+        if (dip.Y < viewport.Top || dip.Y >= viewport.Bottom) return null;
+
+        for (var i = 0; i < layout.Items.Length; i++)
+        {
+            if (layout.Items[i].Interactive is null) continue;
+
+            var bounds = VisualBounds(i);
+            if (dip.X >= bounds.Left && dip.X < bounds.Right && dip.Y >= bounds.Top && dip.Y < bounds.Bottom) return layout.Items[i].Item;
+        }
+
+        return null;
+    }
+
+    private int ScrollButtonAt(Pos dip)
+    {
+        if (!scroll.Enabled || dip.X < 0 || dip.X >= windowSize.Width) return 0;
+
+        if (dip.Y >= 0 && dip.Y < scroll.ViewportTop) return -1;
+        if (dip.Y >= scroll.ViewportBottom && dip.Y < windowSize.Height) return +1;
+
+        return 0;
+    }
+
+    private void UpdateScrollHover(int button)
+    {
+        if (scrollHover == button) return;
+
+        scrollHover = button;
+
+        if (button != 0 && CanScroll(button))
+        {
+            PInvoke.SetTimer(HWnd, ScrollTimerId, ScrollIntervalMilliseconds, nint.Zero);
+            scrollTimerActive = true;
+        }
+        else KillScrollTimer();
+    }
+
+    private void KillScrollTimer()
+    {
+        if (!scrollTimerActive) return;
+
+        PInvoke.KillTimer(HWnd, ScrollTimerId);
+        scrollTimerActive = false;
+    }
+
+    private bool CanScroll(int direction) => scroll.Enabled && (direction < 0 ? scroll.Offset > 0 : scroll.Offset < scroll.MaxOffset);
+
+    private void ScrollByWheel(int delta)
+    {
+        if (!scroll.Enabled) return;
+
+        PInvoke.SystemParametersInfo(PInvoke.SPI_GETWHEELSCROLLLINES, 0, out var lines, 0);
+
+        wheelRemainder += delta;
+        var notches = wheelRemainder / WheelDelta;
+        if (notches == 0) return;
+
+        wheelRemainder -= notches * WheelDelta;
+
+        if (lines == WheelPageScroll)
+        {
+            ScrollTo(scroll.Offset - notches * (scroll.ViewportBottom - scroll.ViewportTop));
+            return;
+        }
+
+        ScrollByItems(-notches * (int)Math.Max(1u, lines));
+    }
+
+    private void ScrollByItems(int steps)
+    {
+        if (!scroll.Enabled || steps == 0) return;
+
+        var offset = scroll.Offset;
+        var padding = style.Padding;
+        var items = layout.Items;
+
+        for (var step = 0; step < Math.Abs(steps); step++)
+        {
+            var next = steps > 0 ? scroll.MaxOffset : 0;
+
+            for (var i = 0; i < items.Length; i++)
+            {
+                var top = items[i].Bounds.Top - padding;
+
+                if (steps > 0 && top > offset)
+                {
+                    next = Math.Min(top, scroll.MaxOffset);
+                    break;
+                }
+
+                if (steps < 0 && top < offset) next = top;
+            }
+
+            offset = next;
+        }
+
+        ScrollTo(offset);
+    }
+
+    private void ScrollTo(int offset)
+    {
+        offset = Math.Clamp(offset, 0, scroll.MaxOffset);
+        if (offset == scroll.Offset) return;
+
+        scroll = scroll with { Offset = offset };
+
+        CloseOpenSubmenu();
+        Invalidate();
+
+        if (!CanScroll(scrollHover)) KillScrollTimer();
+
+        if (pointer != default && IsInside(pointer.Screen)) HandlePointerMove(pointer.Screen, pointer.Buttons, pointer.Modifiers);
+    }
+
+    private void EnsureVisible(int index)
+    {
+        if (!scroll.Enabled || index < 0) return;
+
+        var bounds = VisualBounds(index);
+
+        if (bounds.Top < scroll.ViewportTop) ScrollTo(scroll.Offset - (scroll.ViewportTop - bounds.Top));
+        else if (bounds.Bottom > scroll.ViewportBottom) ScrollTo(scroll.Offset + (bounds.Bottom - scroll.ViewportBottom));
+    }
+
+    private bool IsInside(Pos screen) => screen.X >= ScreenBounds.Left && screen.X < ScreenBounds.Right && screen.Y >= ScreenBounds.Top && screen.Y < ScreenBounds.Bottom;
 
     private nint HandleLayoutRequest()
     {
         Volatile.Write(ref layoutRequested, 0);
 
         var (content, window) = ComputeLayout();
+
+        if (layout.Items.Length == 0)
+        {
+            if (Parent is null) _session.Dismiss();
+            else _session.CloseChildrenOf(Parent);
+
+            return 0;
+        }
 
         _surface.Resize(content.Width, content.Height, _dpi);
 
@@ -587,9 +862,11 @@ internal sealed class PopupWindow
     {
         if (_surface.IsLost) return false;
 
-        var context = new DrawingContext(_surface, layout.Size)
+        var context = new DrawingContext(_surface, windowSize, style)
         {
-            MnemonicsVisible = _session.MnemonicsVisible
+            MnemonicsVisible = _session.MnemonicsVisible,
+            LeadingColumnWidth = layout.Columns.Leading,
+            TrailingColumnWidth = layout.Columns.Trailing
         };
 
         using (_surface.BeginDraw())
@@ -632,6 +909,11 @@ internal sealed class PopupWindow
                 PInvoke.KillTimer(HWnd, HideTimerId);
                 Close();
                 break;
+
+            case ScrollTimerId:
+                if (CanScroll(scrollHover)) ScrollByItems(scrollHover);
+                else KillScrollTimer();
+                break;
         }
 
         return 0;
@@ -644,9 +926,13 @@ internal sealed class PopupWindow
 
         KillOpenTimer();
         KillCloseTimer();
+        KillScrollTimer();
         PInvoke.KillTimer(HWnd, SettleTimerId);
         PInvoke.KillTimer(HWnd, HideTimerId);
+
         _menu.Updated -= RequestLayout;
+        _menu.Invalidated -= Invalidate;
+        if (style is not null) style.Changed -= RequestLayout;
 
         try
         {
@@ -698,7 +984,7 @@ internal sealed class PopupWindow
         }
     }
 
-    private void CleanupItem(MenuItemBase item)
+    private static void CleanupItem(MenuItemBase item)
     {
         try
         {
@@ -744,6 +1030,14 @@ internal sealed class PopupWindow
 
         scheduledSubmenu = item;
         StartOpenTimer();
+    }
+
+    private bool TryFocusVisible(int index, FocusSource source)
+    {
+        if (!TryFocus(layout.Items[index].Item, source)) return false;
+
+        EnsureVisible(index);
+        return true;
     }
 
     private bool TryFocus(MenuItemBase item, FocusSource source)
@@ -805,7 +1099,40 @@ internal sealed class PopupWindow
             index = PopupNavigation.Step(items, index, direction);
             if (index < 0) return;
 
-            if (TryFocus(items[index].Item, FocusSource.Keyboard)) return;
+            if (TryFocusVisible(index, FocusSource.Keyboard)) return;
+        }
+    }
+
+    private void MoveFocusByPage(int direction)
+    {
+        if (!scroll.Enabled)
+        {
+            FocusEdge(direction < 0);
+            return;
+        }
+
+        var items = layout.Items;
+        var index = layout.IndexOf(focused);
+        var start = index >= 0 ? VisualBounds(index).Top : (direction > 0 ? scroll.ViewportTop : scroll.ViewportBottom);
+        var target = start + direction * (scroll.ViewportBottom - scroll.ViewportTop);
+
+        var best = -1;
+        for (var i = 0; i < items.Length; i++)
+        {
+            if (items[i].Interactive is null) continue;
+
+            var top = VisualBounds(i).Top;
+            if (direction > 0 ? top <= target : top >= target) best = i;
+            if (direction < 0 && top >= target) break;
+        }
+
+        if (best < 0) best = direction > 0 ? PopupNavigation.Last(items) : PopupNavigation.First(items);
+
+        for (var attempt = 0; attempt < items.Length && best >= 0; attempt++)
+        {
+            if (TryFocusVisible(best, FocusSource.Keyboard)) return;
+
+            best = PopupNavigation.Step(items, best, -direction);
         }
     }
 
@@ -816,37 +1143,44 @@ internal sealed class PopupWindow
 
         for (var attempt = 0; attempt < items.Length && index >= 0; attempt++)
         {
-            if (TryFocus(items[index].Item, FocusSource.Keyboard)) return;
+            if (TryFocusVisible(index, FocusSource.Keyboard)) return;
 
             index = PopupNavigation.Step(items, index, first ? +1 : -1);
         }
     }
 
-    private void Activate(MenuItemBase item, bool viaKeyboard)
+    private void Activate(MenuItemBase item, ItemInteraction interaction, bool viaKeyboard)
     {
         if (HasSubmenu(item))
         {
+            Deliver(item, interaction);
+            if (interaction.Handled) return;
+
             KillOpenTimer();
             OpenSubmenu(item, viaKeyboard);
             return;
         }
 
-        _session.Dismiss();
+        if (item is not IInteractive interactive || interactive.StaysOpenOnActivation || IsDisabled(item))
+        {
+            Deliver(item, interaction);
+            return;
+        }
+
+        _session.DismissThenDeliver(interactive, interaction);
     }
+
+    private static bool IsDisabled(MenuItemBase item) => item is MenuItem { IsDisabled: true };
 
     private void ActivateFocused(ActivationSource source)
     {
         if (focused is null) return;
 
-        var item = focused;
-        var activated = new KeyboardActivated
+        Activate(focused, new KeyboardActivated
         {
             Modifiers = PopupInput.GetModifiers(),
             Source = source
-        };
-        Deliver(item, activated);
-
-        if (!activated.Handled) Activate(item, true);
+        }, true);
     }
 
     private void OpenFocusedSubmenu()
@@ -895,7 +1229,7 @@ internal sealed class PopupWindow
     {
         if (ReferenceEquals(openSubmenu.Owner, item) || item is not ISubmenuHost host) return;
 
-        var child = _session.OpenChild(this, host.Submenu, ToScreenRect(layout.BoundsOf(item)), selectFirstItem);
+        var child = _session.OpenChild(this, host.Submenu, ToScreenRect(VisualBoundsOf(item)), selectFirstItem);
         if (child is null) return;
 
         openSubmenu = (child, item);
@@ -955,7 +1289,7 @@ internal sealed class PopupWindow
 
     private Pos PositionIn(MenuItemBase item, PointerState state)
     {
-        var bounds = layout.BoundsOf(item);
+        var bounds = VisualBoundsOf(item);
         return new Pos(state.Dip.X - bounds.X, state.Dip.Y - bounds.Y);
     }
 
@@ -974,4 +1308,6 @@ internal sealed class PopupWindow
     private Pos ToDipPoint(Pos pixel) => new Pos(PixelGrid.ToDip(pixel.X, _scale), PixelGrid.ToDip(pixel.Y, _scale));
 
     private readonly record struct PointerState(Pos Screen, Pos Dip, MouseButtons Buttons, KeyModifiers Modifiers);
+
+    private readonly record struct ScrollState(bool Enabled, int Offset, int MaxOffset, int ViewportTop, int ViewportBottom);
 }

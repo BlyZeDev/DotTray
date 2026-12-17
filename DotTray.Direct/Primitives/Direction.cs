@@ -1,7 +1,7 @@
 ﻿namespace DotTray.Direct.Primitives;
 
 /// <summary>
-/// Represents a direction
+/// A direction
 /// </summary>
 public enum Direction
 {

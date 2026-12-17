@@ -16,6 +16,8 @@ internal sealed class DirectDevice : IDisposable
     private const int UserFontCacheCapacity = 32;
     private const int FontCacheCapacity = 128;
     private const int BitmapCacheCapacity = 256;
+    private const int TextLayoutCacheCapacity = 256;
+    private const int SolidBrushCacheCapacity = 64;
     private const int MaxBrushLines = 16;
 
     private readonly ID3D11Device _d3dDevice;
@@ -31,6 +33,8 @@ internal sealed class DirectDevice : IDisposable
     private readonly LruCache<UserFont, IDWriteFontCollection> _userCollections;
     private readonly LruCache<TextInfo, ResolvedFont> _fonts;
     private readonly LruCache<DirectImage, nint> _bitmaps;
+    private readonly LruCache<TextLayoutKey, CachedTextLayout> _textLayouts;
+    private readonly LruCache<Rgba, ID2D1Brush> _solidBrushes;
 
     private bool disposed;
 
@@ -57,6 +61,8 @@ internal sealed class DirectDevice : IDisposable
         _userCollections = new LruCache<UserFont, IDWriteFontCollection>(UserFontCacheCapacity, onRemoved: static (_, collection) => Com.Release(collection));
         _fonts = new LruCache<TextInfo, ResolvedFont>(FontCacheCapacity, onRemoved: static (_, font) => Com.Release(font.Format));
         _bitmaps = new LruCache<DirectImage, nint>(BitmapCacheCapacity, onRemoved: static (_, bitmap) => Marshal.Release(bitmap));
+        _textLayouts = new LruCache<TextLayoutKey, CachedTextLayout>(TextLayoutCacheCapacity, onRemoved: static (_, cached) => Com.Release(cached.Layout));
+        _solidBrushes = new LruCache<Rgba, ID2D1Brush>(SolidBrushCacheCapacity, onRemoved: static (_, brush) => Com.Release(brush));
     }
 
     public bool TryMarkLost(int hr)
@@ -156,6 +162,54 @@ internal sealed class DirectDevice : IDisposable
 
         _resourceContext.CreateSolidColorBrush(ToColorF(color), nint.Zero, out var brush);
         return brush;
+    }
+
+    public ID2D1Brush GetSolidBrush(Rgba color)
+    {
+        ThrowIfDisposed();
+
+        if (_solidBrushes.TryGet(color, out var cached)) return cached;
+
+        var brush = CreateSolidBrush(color);
+        _solidBrushes.Add(color, brush);
+
+        return brush;
+    }
+
+    public CachedTextLayout GetTextLayout(string text, TextInfo info, float maxWidth, float maxHeight, int underlineIndex, bool rightToLeft)
+    {
+        ThrowIfDisposed();
+
+        var key = new TextLayoutKey(text, info, maxWidth, maxHeight, underlineIndex, rightToLeft);
+        if (_textLayouts.TryGet(key, out var cached)) return cached;
+
+        var layout = CreateTextLayout(text, info, maxWidth, maxHeight);
+
+        try
+        {
+            if (rightToLeft) layout.SetReadingDirection(PInvoke.DWRITE_READING_DIRECTION_RIGHT_TO_LEFT);
+
+            if (underlineIndex >= 0 && underlineIndex < text.Length)
+            {
+                layout.SetUnderline(true, new TextRange
+                {
+                    StartPosition = (uint)underlineIndex,
+                    Length = 1
+                });
+            }
+
+            layout.GetMetrics(out var metrics);
+
+            cached = new CachedTextLayout(layout, new DimF(metrics.Width, metrics.Height), GetBrushBounds(layout, info));
+            _textLayouts.Add(key, cached);
+
+            return cached;
+        }
+        catch
+        {
+            Com.Release(layout);
+            throw;
+        }
     }
 
     public ID2D1Brush CreateLinearGradientBrush(ReadOnlySpan<GradientStop> stops, PointF start, PointF end, GradientExtendMode extendMode)
@@ -263,17 +317,7 @@ internal sealed class DirectDevice : IDisposable
     {
         ThrowIfDisposed();
 
-        var layout = CreateTextLayout(text, info);
-
-        try
-        {
-            layout.GetMetrics(out var metrics);
-            return new DimF(metrics.Width, metrics.Height);
-        }
-        finally
-        {
-            Com.Release(layout);
-        }
+        return GetTextLayout(text, info, float.MaxValue, float.MaxValue, -1, false).Size;
     }
 
     public unsafe RectF GetBrushBounds(IDWriteTextLayout layout, TextInfo info)
@@ -339,6 +383,8 @@ internal sealed class DirectDevice : IDisposable
         if (disposed) return;
         disposed = true;
 
+        _textLayouts.Clear();
+        _solidBrushes.Clear();
         _fonts.Clear();
         _userCollections.Clear();
         _bitmaps.Clear();
@@ -544,4 +590,8 @@ internal sealed class DirectDevice : IDisposable
         B = color.B / (float)byte.MaxValue,
         A = color.A / (float)byte.MaxValue
     };
+
+    private readonly record struct TextLayoutKey(string Text, TextInfo Info, float MaxWidth, float MaxHeight, int UnderlineIndex, bool RightToLeft);
 }
+
+internal readonly record struct CachedTextLayout(IDWriteTextLayout Layout, DimF Size, RectF BrushBounds);

@@ -1,12 +1,12 @@
 ﻿namespace DotTray.Items;
 
 /// <summary>
-/// Represents a default Win32 separator item
+/// A native separator
 /// </summary>
 public sealed class SeparatorItem : ItemBase
 {
     /// <summary>
-    /// Shared instance of a separator item
+    /// A shared separator
     /// </summary>
     public static readonly SeparatorItem Instance = new SeparatorItem();
 

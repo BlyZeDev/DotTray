@@ -4,43 +4,42 @@ using DotTray.Direct.Coloring;
 using DotTray.Direct.Primitives;
 
 /// <summary>
-/// Describes the shadow of a popup window
+/// The shadow of a popup window
 /// </summary>
 /// <remarks>
-/// The shadow follows the <see cref="PopupMenu.CornerStyle"/> and is drawn outside of the menu, it never takes part in hit testing.
-/// Clicking on it counts as clicking outside of the menu
+/// Drawn outside of the menu with its <see cref="P:DotTray.Direct.Styling.PopupStyle.CornerStyle"/>. A click on the shadow counts as a click outside of the menu
 /// </remarks>
 public sealed record PopupShadow
 {
     internal bool IsVisible => Color.A > 0;
 
     /// <summary>
-    /// No shadow, to turn off a shadow that would otherwise be inherited
+    /// No shadow, eg. to turn off an inherited one
     /// </summary>
     public static readonly PopupShadow None = new PopupShadow(Rgba.Transparent, 0f, PosF.Empty);
 
     /// <summary>
-    /// The color of the shadow, a fully transparent color shows no shadow
+    /// The color, transparent shows no shadow
     /// </summary>
     public Rgba Color { get; }
 
     /// <summary>
-    /// How far the shadow fades out in DIPs, <c>0</c> for a hard edge
+    /// How far the shadow fades out in DIPs, 0 for a hard edge
     /// </summary>
     public float BlurRadius { get; }
 
     /// <summary>
-    /// How far the shadow is moved from the menu in DIPs
+    /// The offset from the menu in DIPs
     /// </summary>
     public PosF Offset { get; }
 
     /// <summary>
-    /// Initializes a new instance of <see cref="PopupShadow"/>
+    /// Creates a shadow
     /// </summary>
-    /// <param name="color">The color of the shadow, a fully transparent color shows no shadow</param>
-    /// <param name="blurRadius">How far the shadow fades out in DIPs, <c>0</c> for a hard edge</param>
-    /// <param name="offset">How far the shadow is moved from the menu in DIPs</param>
-    /// <exception cref="ArgumentOutOfRangeException"></exception>
+    /// <param name="color">The color, transparent shows no shadow</param>
+    /// <param name="blurRadius">How far the shadow fades out in DIPs, 0 for a hard edge</param>
+    /// <param name="offset">The offset from the menu in DIPs</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="blurRadius"/> is negative or not finite, or <paramref name="offset"/> is not finite</exception>
     public PopupShadow(Rgba color, float blurRadius, PosF offset)
     {
         Color = color;

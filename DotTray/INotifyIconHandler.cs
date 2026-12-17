@@ -1,17 +1,14 @@
 ﻿namespace DotTray;
 
 /// <summary>
-/// Defines a contract for handling a popup menu for a <see cref="NotifyIcon"/>
+/// Handles the interactions with a <see cref="NotifyIcon"/>, eg. by showing a menu
 /// </summary>
 public interface INotifyIconHandler
 {
     /// <summary>
-    /// Invoked every time an interaction with a <see cref="NotifyIcon"/> instance happens
+    /// Called for every interaction, directly after <see cref="NotifyIcon.Interacted"/>
     /// </summary>
-    /// <remarks>
-    /// This is invoked directly after <see cref="NotifyIcon.Interacted"/>
-    /// </remarks>
-    /// <param name="owner">The <see cref="NotifyIcon"/> that caused the interaction</param>
-    /// <param name="args">The interaction arguments</param>
+    /// <param name="owner">The icon that was interacted with</param>
+    /// <param name="args">The interaction</param>
     void HandleInteraction(NotifyIcon owner, NotifyIconInteractedEventArgs args);
 }

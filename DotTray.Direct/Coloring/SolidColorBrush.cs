@@ -4,7 +4,7 @@ using DotTray.Direct.Context;
 using DotTray.Direct.Primitives;
 
 /// <summary>
-/// Represents a solid color brush
+/// A single color
 /// </summary>
 public sealed class SolidColorBrush : IDirectBrush
 {
@@ -22,19 +22,19 @@ public sealed class SolidColorBrush : IDirectBrush
     public static readonly SolidColorBrush Blue = new SolidColorBrush(Rgba.Blue);
 
     /// <summary>
-    /// The color of this instance
+    /// The color
     /// </summary>
     public Rgba Color { get; }
 
     /// <summary>
-    /// Initializes a new <see cref="SolidColorBrush"/> instance
+    /// Creates a brush of <paramref name="color"/>
     /// </summary>
-    /// <param name="color">The color to use</param>
+    /// <param name="color">The color</param>
     public SolidColorBrush(Rgba color) => Color = color;
 
     /// <inheritdoc/>
     public bool Equals(IDirectBrush? other) => other is SolidColorBrush solid && Color.Equals(solid.Color);
 
     /// <inheritdoc/>
-    public DirectBrush Create(DirectBrushContext context, RectF bounds) => new DirectBrush(context._surface.CreateSolidBrush(Color));
+    public DirectBrush Create(DirectBrushContext context, RectF bounds) => new DirectBrush(context._surface.GetSolidBrush(Color), owned: false);
 }

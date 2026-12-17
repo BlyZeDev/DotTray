@@ -3,9 +3,6 @@
 /// <summary>
 /// The modifier keys that are held down
 /// </summary>
-/// <remarks>
-/// This enum has flags
-/// </remarks>
 [Flags]
 public enum KeyModifiers
 {

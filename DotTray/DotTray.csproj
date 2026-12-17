@@ -1,24 +1,9 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <IsAotCompatible>true</IsAotCompatible>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <GenerateDocumentationFile>True</GenerateDocumentationFile>
-    <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
-    <Authors>BlyZe</Authors>
     <Title>DotTray</Title>
     <Description>Lightweight Windows notification icon</Description>
-    <Copyright></Copyright>
-    <PackageProjectUrl>https://github.com/BlyZeDev/DotTray</PackageProjectUrl>
-    <PackageIcon>icon.png</PackageIcon>
-    <RepositoryUrl>https://github.com/BlyZeDev/DotTray</RepositoryUrl>
     <PackageTags>notify;notifyicon;notification;notificationicon;blyze;blyzedev;dottray;tray;trayicon</PackageTags>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <IncludeSymbols>True</IncludeSymbols>
-    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
-    <Version>4.0.0</Version>
     <PackageReleaseNotes>Breaking changes
 - NotifyIcon is no longer generic: NotifyIcon&lt;THandler&gt; is now NotifyIcon and Handler is an INotifyIconHandler
 - INotifyIconHandler.HandleInteraction and the PopupMenuHandler methods are no longer generic
@@ -29,23 +14,19 @@ New
 - WaitForCompletion and WaitForCompletionAsync wait until the icon has stopped
 - Exceptions from callbacks are thrown by WaitForCompletion/WaitForCompletionAsync if something is waiting, otherwise they still end the process
 - The icon is removed automatically when the process exits without Dispose
+- NotifyIcon.TryGetBounds returns the screen rectangle of the icon
+- NotifyIcon.ReturnFocus gives the keyboard focus back to the notification area
+- PopupMenuHandler.HandleInteraction can be overridden to react to every interaction
+- IconSource.CreateHandle creates an icon handle of any size, eg. for extension libraries
+- The default menu never covers the icon
 
 Fixes
 - Dispose can no longer deadlock, it can be called from any thread including callbacks
 - A recreated icon gets its number back immediately, so Windows keeps recognizing it
 - An icon is no longer added back if Explorer restarts right after Dispose
-- The package no longer ships icon.ico as a content file</PackageReleaseNotes>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
+- The package no longer ships icon.ico as a content file
+- Without a tooltip, PopupOpen and PopupClose are raised so a custom tooltip can be shown
+- Adding a SubmenuItem to its own items, or to a submenu inside it, throws an InvalidOperationException</PackageReleaseNotes>
   </PropertyGroup>
 
-  <ItemGroup>
-    <None Include="..\icon.png">
-      <Pack>True</Pack>
-      <PackagePath>\</PackagePath>
-    </None>
-    <None Include="..\README.md">
-      <Pack>True</Pack>
-      <PackagePath>\</PackagePath>
-    </None>
-  </ItemGroup>
 </Project>

@@ -22,6 +22,8 @@ public sealed partial class NotifyIcon
     private const uint FullState = PInvoke.NIF_MESSAGE | PInvoke.NIF_ICON | PInvoke.NIF_TIP | PInvoke.NIF_SHOWTIP | PInvoke.NIF_STATE;
 
     private static readonly uint WM_TASKBARCREATED = PInvoke.RegisterWindowMessage("TaskbarCreated");
+    private static readonly Lock WindowClassLock = new Lock();
+    private static nint windowClassName;
 
     private readonly Thread _thread;
     private readonly TaskCompletionSource _started;
@@ -74,20 +76,9 @@ public sealed partial class NotifyIcon
         _thread.Start();
     }
 
-    internal void ReturnFocusToNotificationArea()
-    {
-        if (hWnd == nint.Zero) return;
-
-        var data = CreateData(0);
-        PInvoke.Shell_NotifyIcon(PInvoke.NIM_SETFOCUS, ref data);
-    }
-
     private void ThreadMain()
     {
-        var hInstance = NativeLibrary.GetMainProgramHandle();
-        var className = nint.Zero;
-        var classRegistered = false;
-        PInvoke.WndProc wndProc = WndProcFunc;
+        var self = GCHandle.Alloc(this);
         var tornDown = false;
 
         try
@@ -98,18 +89,9 @@ public sealed partial class NotifyIcon
 
                 if (guid is null) uid = pooledUid = IconUidPool.Acquire();
 
-                className = Marshal.StringToHGlobalUni($"{nameof(DotTray)}{nameof(NotifyIcon)}Window{Guid.CreateVersion7():N}");
+                var (className, hInstance) = EnsureWindowClass();
 
-                var wndClass = new WNDCLASS
-                {
-                    lpfnWndProc = Marshal.GetFunctionPointerForDelegate(wndProc),
-                    hInstance = hInstance,
-                    lpszClassName = className
-                };
-                if (PInvoke.RegisterClass(ref wndClass) == 0) throw new Win32Exception(Marshal.GetLastPInvokeError());
-                classRegistered = true;
-
-                hWnd = PInvoke.CreateWindowEx(0, className, nint.Zero, 0, 0, 0, 0, 0, nint.Zero, nint.Zero, hInstance, nint.Zero);
+                hWnd = PInvoke.CreateWindowEx(0, className, nint.Zero, 0, 0, 0, 0, 0, nint.Zero, nint.Zero, hInstance, GCHandle.ToIntPtr(self));
                 if (hWnd == nint.Zero) throw new Win32Exception(Marshal.GetLastPInvokeError());
 
                 _ = PInvoke.ChangeWindowMessageFilterEx(hWnd, WM_TASKBARCREATED, PInvoke.MSGFLT_ALLOW, nint.Zero);
@@ -149,7 +131,7 @@ public sealed partial class NotifyIcon
         }
         catch (Exception ex)
         {
-            Teardown(className, hInstance, classRegistered);
+            Teardown();
             tornDown = true;
 
             _stopped.TrySetException(ex);
@@ -159,21 +141,76 @@ public sealed partial class NotifyIcon
         }
         finally
         {
-            if (!tornDown) Teardown(className, hInstance, classRegistered);
+            if (!tornDown) Teardown();
+            self.Free();
             _stopped.TrySetResult();
-            GC.KeepAlive(wndProc);
         }
     }
 
-    private void Teardown(nint className, nint hInstance, bool classRegistered)
+    private static (nint ClassName, nint HInstance) EnsureWindowClass()
+    {
+        lock (WindowClassLock)
+        {
+            var hInstance = NativeLibrary.GetMainProgramHandle();
+            if (windowClassName != nint.Zero) return (windowClassName, hInstance);
+
+            var name = Marshal.StringToHGlobalUni($"{nameof(DotTray)}{nameof(NotifyIcon)}Window");
+
+            unsafe
+            {
+                var wndClass = new WNDCLASS
+                {
+                    lpfnWndProc = (nint)(delegate* unmanaged[Stdcall]<nint, uint, nint, nint, nint>)&WndProc,
+                    hInstance = hInstance,
+                    lpszClassName = name
+                };
+
+                if (PInvoke.RegisterClass(ref wndClass) == 0)
+                {
+                    var error = Marshal.GetLastPInvokeError();
+                    if (error != PInvoke.ERROR_CLASS_ALREADY_EXISTS)
+                    {
+                        Marshal.FreeHGlobal(name);
+                        throw new Win32Exception(error);
+                    }
+                }
+            }
+
+            windowClassName = name;
+            return (name, hInstance);
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static nint WndProc(nint hWnd, uint msg, nint wParam, nint lParam)
+    {
+        if (msg == PInvoke.WM_NCCREATE)
+        {
+            PInvoke.SetWindowLongPtr(hWnd, PInvoke.GWLP_USERDATA, Marshal.ReadIntPtr(lParam));
+            return PInvoke.DefWindowProc(hWnd, msg, wParam, lParam);
+        }
+
+        var state = PInvoke.GetWindowLongPtr(hWnd, PInvoke.GWLP_USERDATA);
+        if (state == nint.Zero || GCHandle.FromIntPtr(state).Target is not NotifyIcon icon) return PInvoke.DefWindowProc(hWnd, msg, wParam, lParam);
+
+        try
+        {
+            return icon.HandleMessage(hWnd, msg, wParam, lParam);
+        }
+        catch (Exception ex)
+        {
+            icon.failures ??= [];
+            icon.failures.Add(ex);
+            return 0;
+        }
+    }
+
+    private void Teardown()
     {
         AppDomain.CurrentDomain.ProcessExit -= OnProcessExit;
 
         var window = hWnd;
         if (window != nint.Zero) PInvoke.DestroyWindow(window);
-
-        if (classRegistered) PInvoke.UnregisterClass(className, hInstance);
-        if (className != nint.Zero) Marshal.FreeHGlobal(className);
 
         if (hIcon != nint.Zero)
         {
@@ -201,20 +238,6 @@ public sealed partial class NotifyIcon
     {
         var window = hWnd;
         if (window != nint.Zero) PInvoke.PostMessage(window, PInvoke.WM_CLOSE, nint.Zero, nint.Zero);
-    }
-
-    private nint WndProcFunc(nint hWnd, uint msg, nint wParam, nint lParam)
-    {
-        try
-        {
-            return HandleMessage(hWnd, msg, wParam, lParam);
-        }
-        catch (Exception ex)
-        {
-            failures ??= [];
-            failures.Add(ex);
-            return 0;
-        }
     }
 
     private nint HandleMessage(nint hWnd, uint msg, nint wParam, nint lParam)
@@ -255,7 +278,7 @@ public sealed partial class NotifyIcon
         failures = null;
 
         if (all.Count == 1) ExceptionDispatchInfo.Throw(all[0]);
-        throw new AggregateException(all);
+        else throw new AggregateException(all);
     }
 
     private bool AddIcon()
@@ -360,6 +383,29 @@ public sealed partial class NotifyIcon
         if (previous != nint.Zero) PInvoke.DestroyIcon(previous);
     }
 
+    private bool TryGetBoundsCore(out IconBounds bounds)
+    {
+        bounds = default;
+
+        var window = hWnd;
+        if (window == nint.Zero) return false;
+
+        var identifier = new NOTIFYICONIDENTIFIER
+        {
+            cbSize = (uint)Unsafe.SizeOf<NOTIFYICONIDENTIFIER>(),
+            hWnd = window
+        };
+
+        var id = guid;
+        if (id is not null) identifier.guidItem = id.Value;
+        else identifier.uID = uid;
+
+        if (PInvoke.Shell_NotifyIconGetRect(ref identifier, out var rect) < 0) return false;
+
+        bounds = new IconBounds(rect.Left, rect.Top, rect.Right, rect.Bottom);
+        return !bounds.IsEmpty;
+    }
+
     private unsafe NOTIFYICONDATA CreateData(uint flags)
     {
         var data = new NOTIFYICONDATA
@@ -382,7 +428,13 @@ public sealed partial class NotifyIcon
 
         if ((flags & PInvoke.NIF_MESSAGE) != 0) data.uCallbackMessage = WM_APP_TRAYICON_CALLBACK;
         if ((flags & PInvoke.NIF_ICON) != 0) data.hIcon = hIcon;
-        if ((flags & PInvoke.NIF_TIP) != 0) NativeString.WriteFixed(data.szTip, NOTIFYICONDATA.SZTIP_LENGTH, toolTip);
+        if ((flags & PInvoke.NIF_TIP) != 0)
+        {
+            var tip = toolTip;
+            NativeString.WriteFixed(data.szTip, NOTIFYICONDATA.SZTIP_LENGTH, tip);
+
+            if (tip is null) data.uFlags &= ~PInvoke.NIF_SHOWTIP;
+        }
 
         if ((flags & PInvoke.NIF_STATE) != 0)
         {

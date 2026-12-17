@@ -1,18 +1,16 @@
 ﻿namespace DotTray.Direct;
 
-using DotTray.Direct.Animation;
-using DotTray.Direct.Coloring;
 using DotTray.Direct.Context;
-using DotTray.Direct.Internal;
 using DotTray.Direct.Internal.Popup;
 using DotTray.Direct.Items;
 using DotTray.Direct.Primitives;
+using DotTray.Direct.Styling;
 
 /// <summary>
-/// Represents a popup menu
+/// A popup menu
 /// </summary>
 /// <remarks>
-/// A menu is created and owned by what shows it. The root menu belongs to a <see cref="DirectPopupMenuHandler"/>, a submenu belongs to the item that opens it
+/// Menus are created by what shows them: the root menu by <see cref="DirectPopupMenuHandler.UseMenu{TMenu}(Action{TMenu}?)"/>, a submenu by <see cref="MenuItem.SetSubmenu{TMenu}(Action{TMenu}?)"/>
 /// </remarks>
 public class PopupMenu
 {
@@ -22,172 +20,65 @@ public class PopupMenu
 
     internal event Action? Updated;
 
+    internal event Action? Invalidated;
+
     /// <summary>
-    /// The items of this menu
+    /// The items of the menu
     /// </summary>
     /// <remarks>
-    /// Changing the items while the menu is open never closes it, the menu is laid out again.<br/>
-    /// If it is empty, no popup window appears
+    /// Changes while the menu is open lay it out again. An empty menu shows no window
     /// </remarks>
     public MenuItemCollection Items { get; }
 
     /// <summary>
-    /// The background of the window, or <see langword="null"/> to inherit from the parent menu and then from <see cref="DirectDefaultStyles.PopupWindowBackground"/>
+    /// The style of the menu and its items, or <see langword="null"/> to use the style of the parent menu
     /// </summary>
-    public virtual IDirectBrush? Background
+    /// <remarks>
+    /// A root menu without a style looks like a Windows 11 menu and follows the theme of Windows. A style can be shared by several menus, open menus update when it changes
+    /// </remarks>
+    public PopupStyle? Style
     {
         get;
         set
         {
-            if (EqualityComparer<IDirectBrush?>.Default.Equals(field, value)) return;
+            if (ReferenceEquals(field, value)) return;
 
             field = value;
             ForceUpdate();
         }
-    } = null;
+    }
 
     /// <summary>
-    /// The brush of the border of the window, or <see langword="null"/> to inherit from the parent menu and then from <see cref="DirectDefaultStyles.PopupWindowBorder"/>
-    /// </summary>
-    public virtual IDirectBrush? BorderBrush
-    {
-        get;
-        set
-        {
-            if (EqualityComparer<IDirectBrush?>.Default.Equals(field, value)) return;
-
-            field = value;
-            ForceUpdate();
-        }
-    } = null;
-
-    /// <summary>
-    /// The thickness of the border of the window, or <see langword="null"/> to inherit from the parent menu and then use one DIP, <c>0</c> shows no border
+    /// Raised whenever the menu is about to open
     /// </summary>
     /// <remarks>
-    /// The border is drawn at least one pixel thick
-    /// </remarks>
-    public virtual float? BorderThickness
-    {
-        get;
-        set
-        {
-            if (value.HasValue) value = MathF.Max(0f, value.Value);
-            if (field == value) return;
-
-            field = value;
-            ForceUpdate();
-        }
-    } = null;
-
-    /// <summary>
-    /// The corners of the window
-    /// </summary>
-    /// <remarks>
-    /// This is not inherited from the parent menu, <see cref="PopupCornerStyle.System"/> means what Windows uses for menus
-    /// </remarks>
-    public virtual PopupCornerStyle CornerStyle
-    {
-        get;
-        set
-        {
-            if (field == value) return;
-
-            field = Ensure.EnumIsValid(value);
-            ForceUpdate();
-        }
-    } = PopupCornerStyle.System;
-
-    /// <summary>
-    /// The space between the edge of the window and the items, or <see langword="null"/> to inherit from the parent menu and then use none
-    /// </summary>
-    /// <remarks>
-    /// The size of the window is always decided by the items and this padding
-    /// </remarks>
-    public virtual int? Padding
-    {
-        get;
-        set
-        {
-            if (value.HasValue) value = Math.Max(0, value.Value);
-            if (field == value) return;
-
-            field = value;
-            ForceUpdate();
-        }
-    } = null;
-
-    /// <summary>
-    /// The shadow of the window, or <see langword="null"/> to inherit from the parent menu and then from <see cref="DirectDefaultStyles.Shadow"/>
-    /// </summary>
-    /// <remarks>
-    /// Use <see cref="PopupShadow.None"/> to show no shadow. The shadow is outside of the menu and does not change its size
-    /// </remarks>
-    public virtual PopupShadow? Shadow
-    {
-        get;
-        set
-        {
-            if (Equals(field, value)) return;
-
-            field = value;
-            ForceUpdate();
-        }
-    } = null;
-
-    /// <summary>
-    /// The animation played when the window of this menu opens, or <see langword="null"/> to inherit from the parent menu and then from <see cref="DirectDefaultStyles.ShowAnimation"/>
-    /// </summary>
-    /// <remarks>
-    /// Use <see cref="NoAnimation.Instance"/> to open without an animation. A change applies the next time the window opens
-    /// </remarks>
-    public virtual IAnimation? ShowAnimation { get; set; } = null;
-
-    /// <summary>
-    /// The animation played when the popup closes, or <see langword="null"/> to inherit from the parent menu and then from <see cref="DirectDefaultStyles.HideAnimation"/>
-    /// </summary>
-    /// <remarks>
-    /// Use <see cref="NoAnimation.Instance"/> to close without an animation.<br/>
-    /// It only plays when the whole popup is dismissed, a submenu that closes while the popup stays open closes immediately like a native submenu.
-    /// The popup stops taking input as soon as it is dismissed, the items are cleaned up and <see cref="Closed"/> is raised after the animation
-    /// </remarks>
-    public virtual IAnimation? HideAnimation { get; set; } = null;
-
-    /// <summary>
-    /// Fires every time the window of this menu is about to open, before anything else happens
-    /// </summary>
-    /// <remarks>
-    /// This is the place to create or refresh <see cref="Items"/>, including the items of the submenus of this menu: the submenus are measured together with this menu,
-    /// so an item has to know whether its submenu is empty before the menu is laid out.<br/>
-    /// If <see cref="Items"/> is empty afterwards no window is shown. <see cref="Closed"/> is still raised then
+    /// The place to create or refresh <see cref="Items"/>, also those of submenus: submenus are measured with this menu, so an item must know whether its submenu is empty. If <see cref="Items"/> is empty afterwards, no window is shown but <see cref="Closed"/> is still raised
     /// </remarks>
     public event Action? Opening;
 
     /// <summary>
-    /// Fires every time the window of this menu is gone, after everything else is done
+    /// Raised whenever the menu has closed, exactly once after each <see cref="Opening"/>
     /// </summary>
-    /// <remarks>
-    /// Every <see cref="Opening"/> is followed by exactly one <see cref="Closed"/>
-    /// </remarks>
     public event Action? Closed;
 
     /// <summary>
-    /// Initializes a new <see cref="PopupMenu"/> instance
+    /// Creates an empty menu
     /// </summary>
     /// <remarks>
-    /// An instance created by hand does nothing. Menus are created by <see cref="DirectPopupMenuHandler.UseMenu{TMenu}(Action{TMenu}?)"/> and <see cref="MenuItem.SetSubmenu{TMenu}(Action{TMenu}?)"/>
+    /// A menu created by hand is never shown, use <see cref="DirectPopupMenuHandler.UseMenu{TMenu}(Action{TMenu}?)"/> or <see cref="MenuItem.SetSubmenu{TMenu}(Action{TMenu}?)"/>
     /// </remarks>
     public PopupMenu()
     {
         Items = new MenuItemCollection(this);
         Items.Updated += RaiseUpdated;
+        Items.Invalidated += RaiseInvalidated;
     }
 
     /// <summary>
-    /// Lays out and redraws every open window of the popup this menu is part of
+    /// Lays out and redraws every open window of the popup
     /// </summary>
     /// <remarks>
-    /// Use this after changing something this class can not see, like <see cref="DirectDefaultStyles.UseSystem"/>
+    /// For changes this menu can't see
     /// </remarks>
     public void ForceUpdate()
     {
@@ -199,29 +90,35 @@ public class PopupMenu
     }
 
     /// <summary>
-    /// Invokes laying out and redrawing the window of this menu when called
+    /// Lays out and redraws the window of this menu, from any thread
     /// </summary>
     protected void Update() => RaiseUpdated();
 
     /// <summary>
-    /// Draws the background of the whole window, which is <see cref="Background"/> by default
+    /// Redraws the window of this menu without a new layout, from any thread
     /// </summary>
-    /// <param name="context">Context for drawing this instance</param>
-    /// <param name="bounds">The bounds of the whole window</param>
-    protected virtual void DrawBackground(DrawingContext context, Rect bounds)
-        => context.FillRect(new RectF(bounds.X, bounds.Y, bounds.Width, bounds.Height), ResolveBackground());
+    protected void Invalidate() => RaiseInvalidated();
 
     /// <summary>
-    /// Draws the border on top of the items, which is a line along the edge of the window by default
+    /// Draws the background, <see cref="PopupStyle.Background"/> by default
+    /// </summary>
+    /// <param name="context">The drawing context</param>
+    /// <param name="bounds">The bounds of the window</param>
+    protected virtual void DrawBackground(DrawingContext context, Rect bounds)
+        => context.FillRect(new RectF(bounds.X, bounds.Y, bounds.Width, bounds.Height), context.Style.Background);
+
+    /// <summary>
+    /// Draws the border on top of the items
     /// </summary>
     /// <remarks>
-    /// The default follows the <see cref="CornerStyle"/> and is thinner than the window edge, so it never leaves the window
+    /// By default a line of <see cref="PopupStyle.BorderBrush"/> and <see cref="PopupStyle.BorderThickness"/> along the edge, following <see cref="PopupStyle.CornerStyle"/>
     /// </remarks>
-    /// <param name="context">Context for drawing this instance</param>
-    /// <param name="bounds">The bounds of the whole window</param>
+    /// <param name="context">The drawing context</param>
+    /// <param name="bounds">The bounds of the window</param>
     protected virtual void DrawBorder(DrawingContext context, Rect bounds)
     {
-        var thickness = ResolveBorderThickness();
+        var style = context.Style;
+        var thickness = style.BorderThickness;
         if (thickness <= 0f) return;
 
         var scale = context.Scale;
@@ -229,19 +126,19 @@ public class PopupMenu
         var inset = stroke / 2f;
 
         var rect = new RectF(bounds.X + inset, bounds.Y + inset, bounds.Width - stroke, bounds.Height - stroke);
-        var radius = PopupCornerStyles.RadiusOf(CornerStyle) - inset;
+        var radius = PopupCornerStyles.RadiusOf(style.CornerStyle) - inset;
 
-        if (radius > 0f) context.DrawRoundedRect(rect, radius, ResolveBorderBrush(), stroke);
-        else context.DrawRect(rect, ResolveBorderBrush(), stroke);
+        if (radius > 0f) context.DrawRoundedRect(rect, radius, style.BorderBrush, stroke);
+        else context.DrawRect(rect, style.BorderBrush, stroke);
     }
 
     /// <summary>
-    /// Called when the window of this menu is created, after <see cref="Opening"/> and before the items are prepared
+    /// Called when the window is created, after <see cref="Opening"/> and before the items are prepared
     /// </summary>
     internal protected virtual void Prepare() { }
 
     /// <summary>
-    /// Called when the window of this menu is torn down, after the items were cleaned up and before <see cref="Closed"/>
+    /// Called when the window is destroyed, after the items were cleaned up and before <see cref="Closed"/>
     /// </summary>
     internal protected virtual void Cleanup() { }
 
@@ -259,19 +156,9 @@ public class PopupMenu
         parentItem?.Update();
     }
 
-    internal IDirectBrush ResolveBackground() => Background ?? parentMenu?.ResolveBackground() ?? DirectDefaultStyles.PopupWindowBackground;
+    internal void RaiseInvalidated() => Invalidated?.Invoke();
 
-    internal IDirectBrush ResolveBorderBrush() => BorderBrush ?? parentMenu?.ResolveBorderBrush() ?? DirectDefaultStyles.PopupWindowBorder;
-
-    internal float ResolveBorderThickness() => BorderThickness ?? parentMenu?.ResolveBorderThickness() ?? 1f;
-
-    internal int ResolvePadding() => Padding ?? parentMenu?.ResolvePadding() ?? 0;
-
-    internal PopupShadow ResolveShadow() => Shadow ?? parentMenu?.ResolveShadow() ?? DirectDefaultStyles.Shadow;
-
-    internal IAnimation ResolveShowAnimation() => ShowAnimation ?? parentMenu?.ResolveShowAnimation() ?? DirectDefaultStyles.ShowAnimation;
-
-    internal IAnimation ResolveHideAnimation() => HideAnimation ?? parentMenu?.ResolveHideAnimation() ?? DirectDefaultStyles.HideAnimation;
+    internal PopupStyle ResolveStyle() => Style ?? parentMenu?.ResolveStyle() ?? PopupStyle.Default;
 
     internal void AttachToItem(PopupMenu parentMenu, MenuItemBase item)
     {

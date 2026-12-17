@@ -4,6 +4,6 @@
 /// The pointer entered an item
 /// </summary>
 /// <remarks>
-/// The default action is opening the submenu of the item after the delay of the system, if it has one
+/// The default action opens the submenu of the item after the system delay
 /// </remarks>
-public sealed record MouseEntered : MouseInteraction;
+public sealed class MouseEntered : MouseInteraction;

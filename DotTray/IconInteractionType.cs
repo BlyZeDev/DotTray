@@ -3,95 +3,61 @@
 using DotTray.Internal;
 
 /// <summary>
-/// Represents the type of interaction with the <see cref="NotifyIcon"/> or its associated balloon notifications.
+/// The type of an interaction with a <see cref="NotifyIcon"/> or its balloon
 /// </summary>
 public enum IconInteractionType : uint
 {
-    /// <summary>
-    /// Occurs when the mouse pointer is moved over the notification icon.
-    /// </summary>
+    /// <summary>The pointer moved over the icon</summary>
     MouseMove = PInvoke.WM_MOUSEMOVE,
-
-    /// <summary>
-    /// Occurs when the left mouse button is pressed while the pointer is over the notification icon.
-    /// </summary>
+    /// <summary>The left button was pressed over the icon</summary>
     LeftButtonDown = PInvoke.WM_LBUTTONDOWN,
-
-    /// <summary>
-    /// Occurs when the left mouse button is released while the pointer is over the notification icon.
-    /// </summary>
+    /// <summary>The left button was released over the icon</summary>
     LeftButtonUp = PInvoke.WM_LBUTTONUP,
-
-    /// <summary>
-    /// Occurs when the left mouse button is double-clicked while the pointer is over the notification icon.
-    /// </summary>
+    /// <summary>The icon was double-clicked with the left button</summary>
     LeftButtonDoubleClick = PInvoke.WM_LBUTTONDBLCLK,
-
-    /// <summary>
-    /// Occurs when the right mouse button is pressed while the pointer is over the notification icon.
-    /// </summary>
+    /// <summary>The right button was pressed over the icon</summary>
     RightButtonDown = PInvoke.WM_RBUTTONDOWN,
-
-    /// <summary>
-    /// Occurs when the right mouse button is released while the pointer is over the notification icon.
-    /// </summary>
+    /// <summary>The right button was released over the icon</summary>
     RightButtonUp = PInvoke.WM_RBUTTONUP,
-
-    /// <summary>
-    /// Occurs when the middle mouse button is pressed while the pointer is over the notification icon.
-    /// </summary>
+    /// <summary>The middle button was pressed over the icon</summary>
     MiddleButtonDown = PInvoke.WM_MBUTTONDOWN,
-
-    /// <summary>
-    /// Occurs when the middle mouse button is released while the pointer is over the notification icon.
-    /// </summary>
+    /// <summary>The middle button was released over the icon</summary>
     MiddleButtonUp = PInvoke.WM_MBUTTONUP,
-
-    /// <summary>
-    /// Occurs when the user requests a context menu, typically by right-clicking the icon or pressing the keyboard Menu key.
-    /// </summary>
+    /// <summary>A context menu was requested, eg. by a right click or the menu key</summary>
     ContextMenu = PInvoke.WM_CONTEXTMENU,
-
-    /// <summary>
-    /// Occurs when the notification icon is selected, either by a mouse click or by navigating to it via the keyboard.
-    /// </summary>
+    /// <summary>The icon was selected with the mouse or the keyboard</summary>
     Select = PInvoke.NIN_SELECT,
-
-    /// <summary>
-    /// Occurs when the user selects the notification icon with the keyboard and presses the Spacebar or Enter key.
-    /// </summary>
+    /// <summary>The icon was selected with the keyboard and Space or Enter was pressed</summary>
     KeySelect = PInvoke.NIN_KEYSELECT,
-
-    /// <summary>
-    /// Occurs when a balloon notification is successfully displayed to the user.
-    /// </summary>
+    /// <summary>A balloon was shown</summary>
     BalloonShow = PInvoke.NIN_BALLOONSHOW,
 
     /// <summary>
-    /// Occurs when a balloon notification is hidden, for example, when the icon is deleted or another balloon replaces it.
+    /// A balloon was hidden, eg. because the icon was removed or another balloon replaced it
     /// </summary>
     /// <remarks>
-    /// This does not occur if the balloon is clicked or times out.
+    /// Not raised when the balloon is clicked or times out
     /// </remarks>
     BalloonHide = PInvoke.NIN_BALLOONHIDE,
 
-    /// <summary>
-    /// Occurs when a balloon notification is dismissed because it timed out or the user clicked the close (X) button.
-    /// </summary>
+    /// <summary>A balloon timed out or was closed by the user</summary>
     BalloonTimeout = PInvoke.NIN_BALLOONTIMEOUT,
-
-    /// <summary>
-    /// Occurs when the user clicks the body of the balloon notification.
-    /// </summary>
+    /// <summary>A balloon was clicked</summary>
     BalloonUserClick = PInvoke.NIN_BALLOONUSERCLICK,
 
     /// <summary>
-    /// Occurs when the user hovers over the icon, indicating that a rich popup UI (flyout) should be displayed instead of a standard tooltip.
+    /// The pointer rests on the icon and a custom tooltip can be shown
     /// </summary>
+    /// <remarks>
+    /// Only raised while the icon has no tooltip, see <see cref="NotifyIcon.SetToolTip(string?)"/>
+    /// </remarks>
     PopupOpen = PInvoke.NIN_POPUPOPEN,
 
     /// <summary>
-    /// Occurs when a rich popup UI (flyout) should be closed, typically because the user moved the cursor away or clicked elsewhere.
+    /// The custom tooltip should be hidden
     /// </summary>
+    /// <remarks>
+    /// Only raised while the icon has no tooltip, see <see cref="NotifyIcon.SetToolTip(string?)"/>
+    /// </remarks>
     PopupClose = PInvoke.NIN_POPUPCLOSE
 }

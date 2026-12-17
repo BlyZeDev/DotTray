@@ -1,12 +1,12 @@
 ﻿namespace DotTray.Direct.Context;
 
 using DotTray.Direct.Internal.Rendering;
-using DotTray.Direct.Items;
+using DotTray.Direct.Styling;
 
 /// <summary>
-/// Includes data for measuring <see cref="MenuItemBase"/> instances
+/// The context items are measured with
 /// </summary>
 public sealed class MeasuringContext : ContextBase
 {
-    internal MeasuringContext(DirectSurface surface) : base(surface) { }
+    internal MeasuringContext(DirectSurface surface, PopupStyle style) : base(surface, style) { }
 }

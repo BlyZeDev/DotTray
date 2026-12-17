@@ -4,31 +4,31 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 
 /// <summary>
-/// Represents 2-dimensional coordinates using integer
+/// A position with integer values
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Size = 8)]
 public readonly record struct Pos
 {
     /// <summary>
-    /// The default <see cref="Pos"/> instance
+    /// The position (0, 0)
     /// </summary>
     public static readonly Pos Empty = default;
 
     /// <summary>
-    /// The X-coordinate of this <see cref="Pos"/> instance
+    /// The x-coordinate
     /// </summary>
     public required readonly int X { get; init; }
 
     /// <summary>
-    /// The Y-coordinate of this <see cref="Pos"/> instance
+    /// The y-coordinate
     /// </summary>
     public required readonly int Y { get; init; }
 
     /// <summary>
-    /// Initializes a new instance of <see cref="Pos"/>
+    /// Creates a position
     /// </summary>
-    /// <param name="x">The X-coordinate</param>
-    /// <param name="y">The Y-coordinate</param>
+    /// <param name="x">The x-coordinate</param>
+    /// <param name="y">The y-coordinate</param>
     [SetsRequiredMembers]
     public Pos(int x, int y)
     {

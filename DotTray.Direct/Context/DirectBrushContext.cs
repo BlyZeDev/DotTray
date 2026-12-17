@@ -6,7 +6,7 @@ using DotTray.Direct.Internal.Rendering;
 using System.ComponentModel;
 
 /// <summary>
-/// Represents the context passed into <see cref="IDirectBrush.Create(DirectBrushContext, Primitives.RectF)"/>
+/// The context brushes are created with, see <see cref="IDirectBrush.Create(DirectBrushContext, Primitives.RectF)"/>
 /// </summary>
 public sealed class DirectBrushContext
 {
@@ -16,7 +16,7 @@ public sealed class DirectBrushContext
     /// The native <c>ID2D1DeviceContext*</c> brushes are created on
     /// </summary>
     /// <remarks>
-    /// The pointer is borrowed: don't release it and don't use it after the draw call
+    /// Borrowed: don't release it and don't use it after the call
     /// </remarks>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public nint NativeContext => _surface.GetContextPointer();

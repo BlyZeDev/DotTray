@@ -5,7 +5,7 @@
 /// </summary>
 public enum PopupCornerStyle
 {
-    /// <summary>What Windows uses for menus, which is rounded corners on Windows 11 and square corners before</summary>
+    /// <summary>Like Windows menus: rounded on Windows 11, square before</summary>
     System,
     /// <summary>Square corners</summary>
     Square,

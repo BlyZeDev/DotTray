@@ -3,7 +3,7 @@
 using System.Diagnostics.CodeAnalysis;
 
 /// <summary>
-/// Represents a RGB color
+/// A color with alpha
 /// </summary>
 public readonly record struct Rgba
 {
@@ -11,95 +11,59 @@ public readonly record struct Rgba
     private const byte Max = byte.MaxValue;
 
     /// <summary>
-    /// Represents a fully transparent color
+    /// Transparent, all components 0
     /// </summary>
-    /// <remarks>
-    /// Red = 0<br/>
-    /// Green = 0<br/>
-    /// Blue = 0<br/>
-    /// Alpha = 0
-    /// </remarks>
     public static readonly Rgba Transparent = new Rgba(Min, Min, Min, Min);
 
     /// <summary>
-    /// Represents the color black
+    /// Black (0, 0, 0)
     /// </summary>
-    /// <remarks>
-    /// Red = 0<br/>
-    /// Green = 0<br/>
-    /// Blue = 0<br/>
-    /// Alpha = 255
-    /// </remarks>
     public static readonly Rgba Black = new Rgba(Min, Min, Min);
 
     /// <summary>
-    /// Represents the color white
+    /// White (255, 255, 255)
     /// </summary>
-    /// <remarks>
-    /// Red = 255<br/>
-    /// Green = 255<br/>
-    /// Blue = 255<br/>
-    /// Alpha = 255
-    /// </remarks>
     public static readonly Rgba White = new Rgba(Max, Max, Max);
 
     /// <summary>
-    /// Represents the color red
+    /// Red (255, 0, 0)
     /// </summary>
-    /// <remarks>
-    /// Red = 255<br/>
-    /// Green = 0<br/>
-    /// Blue = 0<br/>
-    /// Alpha = 255
-    /// </remarks>
     public static readonly Rgba Red = new Rgba(Max, Min, Min);
 
     /// <summary>
-    /// Represents the color green
+    /// Green (0, 255, 0)
     /// </summary>
-    /// <remarks>
-    /// Red = 0<br/>
-    /// Green = 255<br/>
-    /// Blue = 0<br/>
-    /// Alpha = 255
-    /// </remarks>
     public static readonly Rgba Green = new Rgba(Min, Max, Min);
 
     /// <summary>
-    /// Represents the color blue
+    /// Blue (0, 0, 255)
     /// </summary>
-    /// <remarks>
-    /// Red = 0<br/>
-    /// Green = 0<br/>
-    /// Blue = 255<br/>
-    /// Alpha = 255
-    /// </remarks>
     public static readonly Rgba Blue = new Rgba(Min, Min, Max);
 
     /// <summary>
-    /// The red component of this <see cref="Rgba"/> instance
+    /// The red component
     /// </summary>
     public required readonly byte R { get; init; }
     /// <summary>
-    /// The green component of this <see cref="Rgba"/> instance
+    /// The green component
     /// </summary>
     public required readonly byte G { get; init; }
     /// <summary>
-    /// The blue component of this <see cref="Rgba"/> instance
+    /// The blue component
     /// </summary>
     public required readonly byte B { get; init; }
     /// <summary>
-    /// The alpha component of this <see cref="Rgba"/> instance
+    /// The alpha component, 255 is opaque
     /// </summary>
     public required readonly byte A { get; init; }
 
     /// <summary>
-    /// Initializes a new <see cref="Rgba"/> instance
+    /// Creates a color
     /// </summary>
-    /// <param name="r">The red component of the color</param>
-    /// <param name="g">The green component of the color</param>
-    /// <param name="b">The blue component of the color</param>
-    /// <param name="a">The alpha component of the color</param>
+    /// <param name="r">The red component</param>
+    /// <param name="g">The green component</param>
+    /// <param name="b">The blue component</param>
+    /// <param name="a">The alpha component, opaque by default</param>
     [SetsRequiredMembers]
     public Rgba(byte r, byte g, byte b, byte a = Max)
     {
@@ -110,10 +74,10 @@ public readonly record struct Rgba
     }
 
     /// <summary>
-    /// Generates a random color, optionally with random alpha
+    /// Creates a random color
     /// </summary>
-    /// <param name="includeAlpha"><see langword="true"/> if alpha should be random as well, otherwise alpha will be <see cref="byte.MaxValue"/></param>
-    /// <returns><see cref="Rgba"/></returns>
+    /// <param name="includeAlpha">Whether the alpha is random too, otherwise the color is opaque</param>
+    /// <returns>The color</returns>
     public static Rgba Random(bool includeAlpha = false)
     {
         Span<byte> buffer = stackalloc byte[4];
@@ -123,13 +87,10 @@ public readonly record struct Rgba
     }
 
     /// <summary>
-    /// Creates a <see cref="Rgba"/> value from a HEX value
+    /// Parses a hex color in the format <c>RRGGBB</c> or <c>RRGGBBAA</c>, with or without a leading <c>#</c>
     /// </summary>
-    /// <remarks>
-    /// Supported HEX formats: <b>#RRGGBBAA</b>, <b>#RRGGBB</b> (with or without leading '#')
-    /// </remarks>
-    /// <param name="hex">The hex string to translate</param>
-    /// <returns><see cref="Rgba"/></returns>
+    /// <param name="hex">The hex color</param>
+    /// <returns>The color</returns>
     /// <exception cref="ArgumentNullException"></exception>
     /// <exception cref="FormatException"></exception>
     public static Rgba FromHex(string hex)

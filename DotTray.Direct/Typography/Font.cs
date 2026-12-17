@@ -6,7 +6,7 @@ using DotTray.Direct.Internal.Rendering;
 using System.Diagnostics.CodeAnalysis;
 
 /// <summary>
-/// Represents a font family that is guaranteed to be available
+/// A font family that is known to be available
 /// </summary>
 public abstract class Font : IEquatable<Font>
 {
@@ -19,7 +19,7 @@ public abstract class Font : IEquatable<Font>
     internal string Key { get; }
 
     /// <summary>
-    /// The name of the font family
+    /// The family name
     /// </summary>
     public string Family { get; }
 

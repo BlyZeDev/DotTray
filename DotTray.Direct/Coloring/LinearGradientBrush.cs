@@ -6,39 +6,40 @@ using DotTray.Direct.Primitives;
 
 
 /// <summary>
-/// Represents a linear gradient brush
+/// A linear gradient
 /// </summary>
 public sealed class LinearGradientBrush : IDirectBrush
 {
     private readonly GradientStop[] _stops;
 
     /// <summary>
-    /// Collection of <see cref="GradientStop"/> sorted by <see cref="GradientStop.Offset"/>
+    /// The stops, sorted by <see cref="GradientStop.Offset"/>
     /// </summary>
     public IReadOnlyList<GradientStop> Stops => _stops;
 
     /// <summary>
-    /// Start point relative to the bounds <c>(0..1)</c>
+    /// The start point, relative to the painted area (0 to 1)
     /// </summary>
     public PosF Start { get; }
 
     /// <summary>
-    /// End point relative to the bounds <c>(0..1)</c>
+    /// The end point, relative to the painted area (0 to 1)
     /// </summary>
     public PosF End { get; }
 
     /// <summary>
-    /// The behaviour outside the gradient range
+    /// How the gradient continues outside of its stops
     /// </summary>
     public GradientExtendMode ExtendMode { get; }
 
     /// <summary>
-    /// Initializes a new <see cref="LinearGradientBrush"/> instance
+    /// Creates a linear gradient
     /// </summary>
-    /// <param name="stops">The gradient stops (at least one)</param>
-    /// <param name="start">Start point relative to the bounds, default top-left</param>
-    /// <param name="end">End point relative to the bounds, default bottom-right</param>
-    /// <param name="extendMode">The behavior outside the gradient range</param>
+    /// <param name="stops">The stops, at least one</param>
+    /// <param name="start">The start point relative to the painted area, the top left by default</param>
+    /// <param name="end">The end point relative to the painted area, the bottom right by default</param>
+    /// <param name="extendMode">How the gradient continues outside of its stops</param>
+    /// <exception cref="ArgumentException"><paramref name="stops"/> is empty</exception>
     public LinearGradientBrush(IEnumerable<GradientStop> stops, PosF? start = null, PosF? end = null, GradientExtendMode extendMode = GradientExtendMode.Clamp)
     {
         _stops = Sort(stops);
@@ -72,13 +73,16 @@ public sealed class LinearGradientBrush : IDirectBrush
     }
 
     /// <summary>
-    /// Creates a gradient running in a CSS-like <paramref name="degrees"/> direction<br/>
-    /// (0 = bottom to top, 90 = left to right, 180 = top to bottom)
+    /// Creates a gradient in the direction of <paramref name="degrees"/>, like CSS
     /// </summary>
-    /// <param name="stops">The gradient stops (at least one)</param>
-    /// <param name="degrees">The degrees of the gradient angle</param>
-    /// <param name="extendMode">The behavior outside the gradient range</param>
-    /// <returns><see cref="LinearGradientBrush"/></returns>
+    /// <remarks>
+    /// 0 runs from bottom to top, 90 from left to right and 180 from top to bottom
+    /// </remarks>
+    /// <param name="stops">The stops, at least one</param>
+    /// <param name="degrees">The angle in degrees</param>
+    /// <param name="extendMode">How the gradient continues outside of its stops</param>
+    /// <returns>The gradient</returns>
+    /// <exception cref="ArgumentException"><paramref name="stops"/> is empty</exception>
     public static LinearGradientBrush FromAngle(IEnumerable<GradientStop> stops, float degrees, GradientExtendMode extendMode = GradientExtendMode.Clamp)
     {
         var radius = degrees * MathF.PI / 180f;
@@ -89,11 +93,11 @@ public sealed class LinearGradientBrush : IDirectBrush
     }
 
     /// <summary>
-    /// Creates a top to bottom gradient
+    /// Creates a gradient from top to bottom
     /// </summary>
     /// <param name="top">The top color</param>
     /// <param name="bottom">The bottom color</param>
-    /// <returns><see cref="LinearGradientBrush"/></returns>
+    /// <returns>The gradient</returns>
     public static LinearGradientBrush Vertical(Rgba top, Rgba bottom)
     {
         var stops = new GradientStop[]
@@ -106,11 +110,11 @@ public sealed class LinearGradientBrush : IDirectBrush
     }
 
     /// <summary>
-    /// Creates a left to right gradient
+    /// Creates a gradient from left to right
     /// </summary>
     /// <param name="left">The left color</param>
     /// <param name="right">The right color</param>
-    /// <returns><see cref="LinearGradientBrush"/></returns>
+    /// <returns>The gradient</returns>
     public static LinearGradientBrush Horizontal(Rgba left, Rgba right)
     {
         var stops = new GradientStop[]

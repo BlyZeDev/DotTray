@@ -1,12 +1,12 @@
 ﻿namespace DotTray.Items;
 
 /// <summary>
-/// Represents a default Win32 menu item that can be checked
+/// A native menu item with a check mark
 /// </summary>
 public sealed class CheckItem : MenuItemBase<CheckItem>
 {
     /// <summary>
-    /// <see langword="true"/> if this instance is checked, otherwise <see langword="false"/>
+    /// Whether the item is checked
     /// </summary>
     public bool IsChecked
     {
@@ -21,10 +21,7 @@ public sealed class CheckItem : MenuItemBase<CheckItem>
     }
 
     /// <summary>
-    /// Initializes a <see cref="CheckItem"/> instance with the default configuration
+    /// Creates an unchecked item
     /// </summary>
-    public CheckItem() : base()
-    {
-        IsChecked = false;
-    }
+    public CheckItem() : base() => IsChecked = false;
 }

@@ -4,28 +4,28 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 
 /// <summary>
-/// Represents 2-dimensional size using integer
+/// A size with integer values
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Size = 8)]
 public readonly record struct Dim
 {
     /// <summary>
-    /// The default <see cref="Dim"/> instance
+    /// A size of 0 by 0
     /// </summary>
     public static readonly Dim Empty = default;
 
     /// <summary>
-    /// The X-coordinate of this <see cref="Dim"/> instance
+    /// The width
     /// </summary>
     public required readonly int Width { get; init; }
 
     /// <summary>
-    /// The Y-coordinate of this <see cref="Dim"/> instance
+    /// The height
     /// </summary>
     public required readonly int Height { get; init; }
 
     /// <summary>
-    /// Initializes a new instance of <see cref="Dim"/>
+    /// Creates a size
     /// </summary>
     /// <param name="width">The width</param>
     /// <param name="height">The height</param>

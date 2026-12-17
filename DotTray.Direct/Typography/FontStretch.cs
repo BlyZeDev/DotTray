@@ -3,7 +3,7 @@
 using DotTray.Direct.Internal;
 
 /// <summary>
-/// Represents the font stretch
+/// The width of a font
 /// </summary>
 public enum FontStretch
 {

@@ -5,7 +5,7 @@ using System;
 using System.IO;
 
 /// <summary>
-/// Represents an icon loaded from an .ico file on disk
+/// An icon from an .ico file on disk
 /// </summary>
 public sealed class FileIconSource : IconSource
 {
@@ -15,10 +15,10 @@ public sealed class FileIconSource : IconSource
     public string FilePath { get; }
 
     /// <summary>
-    /// Initializes a new <see cref="FileIconSource"/> instance
+    /// Creates a source from the .ico file at <paramref name="path"/>
     /// </summary>
     /// <remarks>
-    /// The file is validated now and read again every time the icon is applied
+    /// The file is validated now and read again whenever the icon is applied
     /// </remarks>
     /// <param name="path">The path of the .ico file</param>
     /// <exception cref="ArgumentException"></exception>
@@ -32,7 +32,7 @@ public sealed class FileIconSource : IconSource
         IcoDecoder.Validate(File.ReadAllBytes(FilePath));
     }
 
-    private protected override nint CreateHandle(int size) => File.Exists(FilePath)
+    private protected override nint CreateHandleCore(int size) => File.Exists(FilePath)
         ? IcoDecoder.CreateHandle(File.ReadAllBytes(FilePath), size)
         : throw new FileNotFoundException("The .ico file could not be found", FilePath);
 

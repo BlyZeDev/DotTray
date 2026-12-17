@@ -82,7 +82,7 @@ internal partial interface IDWriteTextFormat
     void SetTextAlignment(uint alignment);
     void SetParagraphAlignment(uint alignment);
     void SetWordWrapping(uint wrapping);
-    void SetReadingDirection_Unbound();
+    void SetReadingDirection(uint readingDirection);
     void SetFlowDirection_Unbound();
     void SetIncrementalTabStop_Unbound();
     void SetTrimming_Unbound();

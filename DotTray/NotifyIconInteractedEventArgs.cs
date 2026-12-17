@@ -1,16 +1,16 @@
 ﻿namespace DotTray;
 
 /// <summary>
-/// Event arguments for a <see cref="NotifyIcon"/> interaction
+/// The arguments of <see cref="NotifyIcon.Interacted"/>
 /// </summary>
 public sealed record NotifyIconInteractedEventArgs
 {
     /// <summary>
-    /// The specific type of interaction that triggered the event
+    /// The type of interaction
     /// </summary>
     public required IconInteractionType Type { get; init; }
     /// <summary>
-    /// The coordinates of the cursor (in screen coordinates) at the exact moment the interaction occurred
+    /// The screen position of the cursor when the interaction happened
     /// </summary>
     public required MousePosition MousePosition { get; init; }
 }

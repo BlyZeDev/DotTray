@@ -3,9 +3,6 @@
 /// <summary>
 /// The mouse buttons
 /// </summary>
-/// <remarks>
-/// This enum has flags
-/// </remarks>
 [Flags]
 public enum MouseButtons
 {
@@ -17,8 +14,8 @@ public enum MouseButtons
     Right = 1 << 1,
     /// <summary>The middle button, usually the wheel</summary>
     Middle = 1 << 2,
-    /// <summary>The first extended button, usually "back"</summary>
+    /// <summary>The first extra button, usually back</summary>
     X1 = 1 << 3,
-    /// <summary>The second extended button, usually "forward"</summary>
+    /// <summary>The second extra button, usually forward</summary>
     X2 = 1 << 4
 }
