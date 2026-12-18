@@ -309,37 +309,73 @@ internal sealed class DirectSurface : IDisposable
         var bitmap = _device.GetBitmap(image);
         var target = Snap(destination);
 
-        var pSource = nint.Zero;
-        if (options.SourceBounds.HasValue)
-        {
-            var source = new RECTF
+        var source = options.SourceBounds.HasValue
+            ? new RECTF
             {
                 Left = options.SourceBounds.Value.Left,
                 Top = options.SourceBounds.Value.Top,
                 Right = options.SourceBounds.Value.Right,
                 Bottom = options.SourceBounds.Value.Bottom
+            }
+            : new RECTF
+            {
+                Left = 0f,
+                Top = 0f,
+                Right = image.Dimensions.Width,
+                Bottom = image.Dimensions.Height
             };
-            pSource = (nint)(&source);
+
+        if (options.Tint is null)
+        {
+            _context.DrawBitmapDc(bitmap, target, options.Opacity, (uint)options.InterpolationMode, (nint)(&source), nint.Zero);
+            return;
         }
 
-        _context.DrawBitmapDc(bitmap, target, options.Opacity, (uint)options.InterpolationMode, pSource, nint.Zero);
+        var sourceWidth = source.Right - source.Left;
+        var sourceHeight = source.Bottom - source.Top;
+        if (sourceWidth <= 0f || sourceHeight <= 0f) return;
 
-        if (options.Tint is null) return;
+        var layer = new LayerParameters1
+        {
+            ContentBounds = target,
+            GeometricMask = nint.Zero,
+            MaskAntialiasMode = PInvoke.D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+            MaskTransform = Identity,
+            Opacity = options.Opacity,
+            OpacityBrush = nint.Zero,
+            LayerOptions = 0
+        };
+
+        _context.GetTransform(out var current);
+
+        var scaleX = (target.Right - target.Left) / sourceWidth;
+        var scaleY = (target.Bottom - target.Top) / sourceHeight;
+
+        var imageTransform = new Matrix3x2
+        {
+            M11 = scaleX * current.M11,
+            M12 = scaleX * current.M12,
+            M21 = scaleY * current.M21,
+            M22 = scaleY * current.M22,
+            M31 = target.Left * current.M11 + target.Top * current.M21 + current.M31,
+            M32 = target.Left * current.M12 + target.Top * current.M22 + current.M32
+        };
 
         using (var brush = options.Tint.Create(brushContext, new RectF(target.Left, target.Top, target.Right - target.Left, target.Bottom - target.Top)))
         {
-            brush.Native.SetOpacity(options.Opacity);
+            _context.PushLayerDc(in layer, nint.Zero);
 
             try
             {
-                _context.SetAntialiasMode(PInvoke.D2D1_ANTIALIAS_MODE_ALIASED);
-                _context.FillOpacityMask(bitmap, brush.Native, target, pSource);
+                _context.FillRectangle(target, brush.Native);
+
+                _context.SetTransform(imageTransform);
+                _context.DrawImage(bitmap, nint.Zero, in source, (uint)options.InterpolationMode, PInvoke.D2D1_COMPOSITE_MODE_DESTINATION_ATOP);
             }
             finally
             {
-                _context.SetAntialiasMode(PInvoke.D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-
-                brush.Native.SetOpacity(1f);
+                _context.SetTransform(current);
+                _context.PopLayer();
             }
         }
     }

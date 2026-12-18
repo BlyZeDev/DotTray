@@ -138,9 +138,7 @@ internal sealed class PopupThread : IDisposable
                 if (session is null) ReleaseDevice();
                 return 0;
 
-            case PInvoke.WM_SETTINGCHANGE:
-            case PInvoke.WM_THEMECHANGED:
-            case PInvoke.WM_SYSCOLORCHANGE:
+            case PInvoke.WM_SETTINGCHANGE or PInvoke.WM_THEMECHANGED or PInvoke.WM_SYSCOLORCHANGE:
                 SystemThemeWatcher.Refresh();
                 return PInvoke.DefWindowProc(hWnd, msg, wParam, lParam);
 
@@ -166,7 +164,7 @@ internal sealed class PopupThread : IDisposable
             thread = new Thread(() => Run(startup))
             {
                 IsBackground = true,
-                Name = $"{nameof(DotTray)}.{nameof(Direct)} popup"
+                Name = $"{nameof(DotTray)}.{nameof(Direct)} Popup"
             };
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();

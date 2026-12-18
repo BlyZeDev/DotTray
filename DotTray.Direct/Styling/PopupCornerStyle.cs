@@ -1,4 +1,4 @@
-﻿namespace DotTray.Direct;
+﻿namespace DotTray.Direct.Styling;
 
 /// <summary>
 /// The corners of a popup window

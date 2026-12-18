@@ -13,7 +13,7 @@ public sealed record TextInfo
     /// </summary>
     public const float MinSize = 1f;
     /// <summary>
-    /// The largest size, in DIPs
+    /// The largest allowed size, in DIPs
     /// </summary>
     public const float MaxSize = 1000f;
 

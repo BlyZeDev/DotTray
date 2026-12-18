@@ -3,8 +3,10 @@
 using DotTray.Direct.Coloring;
 using DotTray.Direct.Internal.COM;
 using DotTray.Direct.Internal.Rendering;
+using System.Collections.Frozen;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using ContainerInfo = (Guid Container, bool HasAlpha);
 
 internal static unsafe class Wic
 {
@@ -28,12 +30,19 @@ internal static unsafe class Wic
     private static readonly Guid ContainerFormatJpeg = new Guid("19e4a5aa-5662-4fc5-a0c0-1758028e1057");
     private static readonly Guid ContainerFormatBmp = new Guid("0af1d87e-fcfe-4188-bdeb-a7906471cbe3");
 
-    public static byte[] Load(string path, out int width, out int height)
-        => Decode((factory, _) =>
-        {
-            factory.CreateDecoderFromFilename(path, nint.Zero, GenericRead, MetadataCacheOnDemand, out var decoder);
-            return decoder;
-        }, out width, out height);
+    private static readonly FrozenDictionary<string, ContainerInfo> Formats = new Dictionary<string, ContainerInfo>
+    {
+        [".png"] = (ContainerFormatPng, true),
+        [".jpg"] = (ContainerFormatJpeg, false),
+        [".jpeg"] = (ContainerFormatJpeg, false),
+        [".bmp"] = (ContainerFormatBmp, false)
+    }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+
+    public static byte[] Load(string path, out int width, out int height) => Decode((factory, _) =>
+    {
+        factory.CreateDecoderFromFilename(path, nint.Zero, GenericRead, MetadataCacheOnDemand, out var decoder);
+        return decoder;
+    }, out width, out height);
 
     public static byte[] Load(ReadOnlySpan<byte> data, out int width, out int height)
     {
@@ -102,7 +111,12 @@ internal static unsafe class Wic
         {
             Com.Release(frame);
             Com.Release(decoder);
-            foreach (var item in owned) Com.Release(item);
+
+            foreach (var item in owned)
+            {
+                Com.Release(item);
+            }
+
             Com.Release(factory);
             if (uninitialize) PInvoke.CoUninitialize();
         }
@@ -152,18 +166,14 @@ internal static unsafe class Wic
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
         var fullPath = Path.GetFullPath(path);
+        var extension = Path.GetExtension(fullPath);
 
-        var (container, hasAlpha) = Path.GetExtension(fullPath).ToLowerInvariant() switch
-        {
-            ".png" => (ContainerFormatPng, true),
-            ".jpg" or ".jpeg" => (ContainerFormatJpeg, false),
-            ".bmp" => (ContainerFormatBmp, false),
-            var extension => throw new ArgumentException($"The file extension '{extension}' is not supported, use .png, .jpg, .jpeg or .bmp", nameof(path))
-        };
+        if (!Formats.TryGetValue(extension, out var info))
+            throw new ArgumentException($"The file extension '{extension}' is not supported, use .png, .jpg, .jpeg or .bmp", nameof(path));
 
-        var data = hasAlpha ? ToStraightBgra(pixels) : ToOpaqueBgr(pixels, background ?? Rgba.White);
-        var format = hasAlpha ? PixelFormat32bppBGRA : PixelFormat24bppBGR;
-        var stride = width * (hasAlpha ? 4 : 3);
+        var data = info.HasAlpha ? ToStraightBgra(pixels) : ToOpaqueBgr(pixels, background ?? Rgba.White);
+        var format = info.HasAlpha ? PixelFormat32bppBGRA : PixelFormat24bppBGR;
+        var stride = width * (info.HasAlpha ? 4 : 3);
 
         var output = new byte[data.Length + data.Length / 16 + 65536];
         var length = 0;
@@ -185,7 +195,7 @@ internal static unsafe class Wic
             {
                 stream.InitializeFromMemory((nint)target, (uint)output.Length);
 
-                factory.CreateEncoder(in container, nint.Zero, out encoder);
+                factory.CreateEncoder(in info.Container, nint.Zero, out encoder);
                 encoder.Initialize(stream, EncoderNoCache);
                 encoder.CreateNewFrame(out frame, nint.Zero);
 

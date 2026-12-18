@@ -11,7 +11,7 @@ using DotTray.Direct.Primitives;
 /// </remarks>
 public sealed class PopupAnimationContext
 {
-    private AnimationTrack[] Tracks => [Opacity, OffsetX, OffsetY, ScaleX, ScaleY, ClipLeft, ClipTop, ClipRight, ClipBottom];
+    private readonly AnimationTrack[] _tracks;
 
     internal TimeSpan Duration
     {
@@ -19,7 +19,7 @@ public sealed class PopupAnimationContext
         {
             var end = TimeSpan.Zero;
 
-            foreach (var track in Tracks)
+            foreach (var track in _tracks)
             {
                 if (track.End > end) end = track.End;
             }
@@ -32,7 +32,7 @@ public sealed class PopupAnimationContext
     {
         get
         {
-            foreach (var track in Tracks)
+            foreach (var track in _tracks)
             {
                 if (track.Keyframe.HasValue) return true;
             }
@@ -141,5 +141,7 @@ public sealed class PopupAnimationContext
         Direction = direction;
         AnchorPoint = anchorPoint;
         ScaleOrigin = anchorPoint;
+
+        _tracks = [Opacity, OffsetX, OffsetY, ScaleX, ScaleY, ClipLeft, ClipTop, ClipRight, ClipBottom];
     }
 }

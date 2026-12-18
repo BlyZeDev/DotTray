@@ -10,14 +10,13 @@ public sealed class Slide : IAnimation
     /// <summary>
     /// The duration
     /// </summary>
+    /// <remarks>
+    /// Negative duration gets clamped to <see cref="TimeSpan.Zero"/>
+    /// </remarks>
     public required TimeSpan Duration
     {
         get;
-        init
-        {
-            ArgumentOutOfRangeException.ThrowIfLessThan(value, TimeSpan.Zero);
-            field = value;
-        }
+        init => field = value < TimeSpan.Zero ? TimeSpan.Zero : value;
     }
 
     /// <summary>
@@ -26,16 +25,15 @@ public sealed class Slide : IAnimation
     public required Easing Easing { get; init; }
 
     /// <summary>
-    /// The distance in DIPs, or <see langword="null"/> for the size of the menu in the direction it slides
+    /// The distance in DIPs, or <see langword="null"/> for the size of the menu in the direction it slides, <see langword="null"/> by default
     /// </summary>
+    /// <remarks>
+    /// Negative distance is <c>0</c>, <see cref="float.NaN"/> and <see cref="float.PositiveInfinity"/> / <see cref="float.PositiveInfinity"/> are <see langword="null"/>
+    /// </remarks>
     public float? Distance
     {
         get;
-        init
-        {
-            if (value.HasValue && (!float.IsFinite(value.Value) || value.Value < 0f)) throw new ArgumentOutOfRangeException(nameof(value), value, "The distance has to be finite and not negative");
-            field = value;
-        }
+        init => field = value.HasValue && float.IsFinite(value.Value) ? MathF.Max(value.Value, 0f) : null;
     } = null;
 
     /// <summary>

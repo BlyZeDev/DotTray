@@ -54,13 +54,11 @@ public class IconItem : MenuItem
     /// <summary>
     /// The options the icon is drawn with, the opacity is reduced while the item is disabled
     /// </summary>
-    /// <exception cref="ArgumentNullException"></exception>
     public ImageOptions IconOptions
     {
         get;
         set
         {
-            ArgumentNullException.ThrowIfNull(value);
             if (Equals(field, value)) return;
 
             field = value;
@@ -101,7 +99,7 @@ public class IconItem : MenuItem
     /// <remarks>
     /// The leading column is as wide as the icon box
     /// </remarks>
-    internal protected override ItemColumns MeasureColumns(MeasuringContext context) => base.MeasureColumns(context) with { Leading = IconSize ?? context.Style.IconSize };
+    internal protected override int MeasureLeadingColumn(MeasuringContext context) => IconSize ?? context.Style.IconSize;
 
     /// <inheritdoc/>
     protected override void DrawLeadingColumn(DrawingContext context, Rect bounds)

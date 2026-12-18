@@ -1,4 +1,4 @@
-﻿namespace DotTray.Direct;
+﻿namespace DotTray.Direct.Styling;
 
 using DotTray.Direct.Coloring;
 using DotTray.Direct.Primitives;
@@ -7,7 +7,7 @@ using DotTray.Direct.Primitives;
 /// The shadow of a popup window
 /// </summary>
 /// <remarks>
-/// Drawn outside of the menu with its <see cref="P:DotTray.Direct.Styling.PopupStyle.CornerStyle"/>. A click on the shadow counts as a click outside of the menu
+/// Drawn outside of the menu with its <see cref="PopupStyle.CornerStyle"/>. A click on the shadow counts as a click outside of the menu
 /// </remarks>
 public sealed record PopupShadow
 {

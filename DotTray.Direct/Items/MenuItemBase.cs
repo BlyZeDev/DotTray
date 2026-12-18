@@ -42,16 +42,6 @@ public abstract class MenuItemBase
     internal protected virtual void Prepare() { }
 
     /// <summary>
-    /// Measures the widths of the shared columns the item needs, before <see cref="Measure(MeasuringContext)"/>
-    /// </summary>
-    /// <remarks>
-    /// The menu uses the widest of each column, available as <see cref="ContextBase.LeadingColumnWidth"/> and <see cref="ContextBase.TrailingColumnWidth"/> while measuring and drawing
-    /// </remarks>
-    /// <param name="context">The measuring context</param>
-    /// <returns>The widths, <see cref="ItemColumns.None"/> by default</returns>
-    internal protected virtual ItemColumns MeasureColumns(MeasuringContext context) => ItemColumns.None;
-
-    /// <summary>
     /// Measures the item
     /// </summary>
     /// <remarks>

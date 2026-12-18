@@ -36,14 +36,14 @@ public class CheckItem : MenuItem
     public CheckItem() { }
 
     /// <summary>
-    /// Whether <paramref name="interaction"/> toggles <see cref="IsChecked"/>, which is every activation by default
+    /// Whether <paramref name="interaction"/> toggles <see cref="IsChecked"/>, which is every <see cref="Activated"/> by default
     /// </summary>
     /// <remarks>
     /// Override to change which interactions toggle the item, or return <see langword="false"/> to set <see cref="IsChecked"/> yourself
     /// </remarks>
     /// <param name="interaction">The interaction</param>
     /// <returns>Whether <see cref="IsChecked"/> is toggled</returns>
-    protected virtual bool ShouldToggle(ItemInteraction interaction) => interaction.IsActivation();
+    protected virtual bool ShouldToggle(ItemInteraction interaction) => interaction is Activated;
 
     /// <summary>
     /// Draws the indicator of a checked item, a check mark by default
@@ -67,7 +67,7 @@ public class CheckItem : MenuItem
     /// <remarks>
     /// The leading column is <see cref="Styling.PopupStyle.IconSize"/> wide
     /// </remarks>
-    internal protected override ItemColumns MeasureColumns(MeasuringContext context) => base.MeasureColumns(context) with { Leading = context.Style.IconSize };
+    internal protected override int MeasureLeadingColumn(MeasuringContext context) => context.Style.IconSize;
 
     /// <inheritdoc/>
     protected override void DrawLeadingColumn(DrawingContext context, Rect bounds)

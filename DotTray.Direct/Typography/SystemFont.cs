@@ -7,7 +7,7 @@ using System.Diagnostics.CodeAnalysis;
 /// </summary>
 public sealed class SystemFont : Font
 {
-    private static readonly Lazy<SystemFont> DefaultFont = new Lazy<SystemFont>(() =>
+    private static readonly Lazy<SystemFont> DefaultFont = new Lazy<SystemFont>(static () =>
         TryCreate("Segoe UI", out var font) || TryCreate("Arial", out font) ? font : throw new FontNotFoundException("Segoe UI"));
 
     /// <summary>

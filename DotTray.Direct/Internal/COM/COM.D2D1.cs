@@ -82,7 +82,8 @@ internal unsafe partial interface ID2D1RenderTarget : ID2D1Resource
     void DrawGlyphRun_Unbound();
     [PreserveSig]
     void SetTransform(in Matrix3x2 transform);
-    void GetTransform_Unbound();
+    [PreserveSig]
+    void GetTransform(out Matrix3x2 transform);
     [PreserveSig]
     void SetAntialiasMode(uint mode);
     void GetAntialiasMode_Unbound();
@@ -94,6 +95,7 @@ internal unsafe partial interface ID2D1RenderTarget : ID2D1Resource
     void SetTags_Unbound();
     void GetTags_Unbound();
     void PushLayer_Unbound();
+    [PreserveSig]
     void PopLayer();
     void Flush_Unbound();
     void SaveDrawingState_Unbound();
@@ -153,19 +155,19 @@ internal unsafe partial interface ID2D1DeviceContext : ID2D1RenderTarget
     void SetUnitMode_Unbound();
     void GetUnitMode_Unbound();
     void DrawGlyphRunDc_Unbound();
-    void DrawImage_Unbound();
+    [PreserveSig]
+    void DrawImage(nint image, nint targetOffset, in RECTF imageRectangle, uint interpolationMode, uint compositeMode);
     void DrawGdiMetafile_Unbound();
 
     [PreserveSig]
     void DrawBitmapDc(nint bitmap, in RECTF destination, float opacity, uint interpolationMode, nint sourceRect, nint perspectiveTransform);
+    [PreserveSig]
     void PushLayerDc(in LayerParameters1 layerParameters, nint layer);
     void InvalidateEffectInputRectangle_Unbound();
     void GetEffectInvalidRectangleCount_Unbound();
     void GetEffectInvalidRectangles_Unbound();
     void GetEffectRequiredInputRectangles_Unbound();
-
-    [PreserveSig]
-    void FillOpacityMask(nint opacityMask, ID2D1Brush brush, in RECTF destination, nint sourceRect);
+    void FillOpacityMaskDc_Unbound();
 }
 
 [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper)]

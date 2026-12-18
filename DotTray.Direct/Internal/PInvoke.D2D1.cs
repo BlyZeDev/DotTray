@@ -29,6 +29,7 @@ internal static partial class PInvoke
     public const uint D2D1_INTERPOLATION_MODE_MULTI_SAMPLE_LINEAR = 3;
     public const uint D2D1_INTERPOLATION_MODE_ANISOTROPIC = 4;
     public const uint D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC = 5;
+    public const uint D2D1_COMPOSITE_MODE_DESTINATION_ATOP = 7;
 
     public const uint D2DERR_RECREATE_TARGET = 0x8899000C;
 

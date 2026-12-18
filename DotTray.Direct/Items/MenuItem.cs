@@ -29,7 +29,7 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
     /// Called on the popup thread for every interaction with the item, after <see cref="OnInteraction(ItemInteraction)"/>
     /// </summary>
     /// <remarks>
-    /// Use <see cref="InteractionExtensions.IsActivation(ItemInteraction)"/> to react to clicks, and set <see cref="ItemInteraction.Handled"/> to prevent the default action. Not called while the item is disabled
+    /// React to <see cref="Activated"/> for clicks, it arrives after the menu closed. To keep the menu open, set <see cref="Activating.Handled"/>. Not called while the item is disabled
     /// </remarks>
     public Action<ItemInteraction>? Interacted { get; set; }
 
@@ -88,15 +88,13 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
     }
 
     /// <summary>
-    /// The text
+    /// The text to display
     /// </summary>
-    /// <exception cref="ArgumentNullException"></exception>
     public string Text
     {
         get;
         set
         {
-            ArgumentNullException.ThrowIfNull(value);
             if (string.Equals(field, value, StringComparison.Ordinal)) return;
 
             field = value;
@@ -171,9 +169,6 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
             Invalidate();
         }
     }
-
-    /// <inheritdoc/>
-    public bool StaysOpenOnActivation { get; set; }
 
     /// <summary>
     /// The submenu
@@ -253,23 +248,19 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
         return new Dim((int)MathF.Ceiling(text.Width), (int)MathF.Ceiling(MathF.Max(text.Height, lineHeight)));
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Measures the width the item needs at its start for an indicator like an icon or a check mark, 0 by default
+    /// </summary>
     /// <remarks>
-    /// The trailing column holds the submenu arrow or the <see cref="ShortcutText"/>
+    /// All <see cref="MenuItem"/>s of a menu get the largest of these widths, so their texts line up
     /// </remarks>
-    internal protected override ItemColumns MeasureColumns(MeasuringContext context)
-    {
-        var textInfo = GetTextInfo(context.Style);
-
-        if (!Submenu.Items.IsEmpty) return new ItemColumns(0, (int)MathF.Ceiling(GetArrowSize(context.GetFontMetrics(textInfo)).Width));
-        if (ShortcutText is not null) return new ItemColumns(0, (int)MathF.Ceiling(context.MeasureText(ShortcutText, textInfo).Width));
-
-        return ItemColumns.None;
-    }
+    /// <param name="context">The measuring context</param>
+    /// <returns>The width, in DIPs</returns>
+    internal protected virtual int MeasureLeadingColumn(MeasuringContext context) => 0;
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The content size plus the padding and the shared columns
+    /// The content plus the padding, the leading column and the submenu arrow or <see cref="ShortcutText"/>
     /// </remarks>
     internal protected override Dim Measure(MeasuringContext context)
     {
@@ -277,7 +268,7 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
         var content = MeasureContent(context);
 
         var width = style.ItemHorizontalPadding * 2 + LeadingSpan(context) + content.Width + TrailingSpan(context);
-        var height = Math.Max(content.Height, context.LeadingColumnWidth) + style.ItemVerticalPadding * 2;
+        var height = Math.Max(content.Height, context.LeadingWidth) + style.ItemVerticalPadding * 2;
 
         return new Dim(width, height);
     }
@@ -300,7 +291,7 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
     /// Draws the column at the start of the item, nothing by default
     /// </summary>
     /// <remarks>
-    /// The bounds are mirrored in a right-to-left menu and empty if no item needs the column
+    /// The bounds are mirrored in a right-to-left menu and empty if no item of the menu needs the column, see <see cref="MeasureLeadingColumn(MeasuringContext)"/>
     /// </remarks>
     /// <param name="context">The drawing context</param>
     /// <param name="bounds">The bounds of the column</param>
@@ -314,10 +305,10 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
     protected virtual void DrawContent(DrawingContext context, Rect bounds) => DrawText(context, bounds, GetCurrentForeground(context.Style));
 
     /// <summary>
-    /// Draws the column at the end of the item, the submenu arrow or the <see cref="ShortcutText"/> by default
+    /// Draws the end of the item, the submenu arrow or the <see cref="ShortcutText"/> by default
     /// </summary>
     /// <remarks>
-    /// The bounds are mirrored in a right-to-left menu and empty if no item needs the column
+    /// The bounds are mirrored in a right-to-left menu and empty if the item has neither
     /// </remarks>
     /// <param name="context">The drawing context</param>
     /// <param name="bounds">The bounds of the column</param>
@@ -378,11 +369,12 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
 
         var padding = style.ItemHorizontalPadding;
         var leading = LeadingSpan(context);
-        var trailing = TrailingSpan(context);
+        var trailingWidth = MeasureTrailing(context);
+        var trailing = TrailingSpan(context, trailingWidth);
 
-        var leadingBounds = new Rect(bounds.X + padding, bounds.Y, context.LeadingColumnWidth, bounds.Height);
+        var leadingBounds = new Rect(bounds.X + padding, bounds.Y, context.LeadingWidth, bounds.Height);
         var contentBounds = new Rect(bounds.X + padding + leading, bounds.Y, Math.Max(0, bounds.Width - padding * 2 - leading - trailing), bounds.Height);
-        var trailingBounds = new Rect(bounds.Right - padding - context.TrailingColumnWidth, bounds.Y, context.TrailingColumnWidth, bounds.Height);
+        var trailingBounds = new Rect(bounds.Right - padding - trailingWidth, bounds.Y, trailingWidth, bounds.Height);
 
         DrawLeadingColumn(context, context.Mirror(leadingBounds));
         DrawContent(context, context.Mirror(contentBounds));
@@ -402,7 +394,12 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
     {
         if (IsDisabled)
         {
-            if (interaction is not MouseWheel) interaction.Handled = true;
+            switch (interaction)
+            {
+                case FocusGained gained: gained.Handled = true; break;
+                case MouseEntered entered: entered.Handled = true; break;
+            }
+
             return;
         }
 
@@ -423,15 +420,17 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
         Interacted?.Invoke(interaction);
     }
 
-    private static int LeadingSpan(ContextBase context) => context.LeadingColumnWidth > 0 ? context.LeadingColumnWidth + context.Style.ColumnSpacing : 0;
-
-    private static int TrailingSpan(ContextBase context) => context.TrailingColumnWidth > 0 ? context.TrailingColumnWidth + context.Style.ColumnSpacing * 2 : 0;
-
-    private static DimF GetArrowSize(FontMetrics metrics)
+    private int MeasureTrailing(ContextBase context)
     {
-        var height = metrics.CapHeightOrEstimate;
-        return new DimF(height * ArrowWidthRatio, height);
+        var textInfo = GetTextInfo(context.Style);
+
+        if (!Submenu.Items.IsEmpty) return (int)MathF.Ceiling(GetArrowSize(context.GetFontMetrics(textInfo)).Width);
+        if (ShortcutText is not null) return (int)MathF.Ceiling(context.MeasureText(ShortcutText, textInfo).Width);
+
+        return 0;
     }
+
+    private int TrailingSpan(ContextBase context) => TrailingSpan(context, MeasureTrailing(context));
 
     private void SetVisual(ref IDirectBrush? field, IDirectBrush? value)
     {
@@ -439,5 +438,15 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
 
         field = value;
         Invalidate();
+    }
+
+    private static int LeadingSpan(ContextBase context) => context.LeadingWidth > 0 ? context.LeadingWidth + context.Style.ColumnSpacing : 0;
+
+    private static int TrailingSpan(ContextBase context, int width) => width > 0 ? width + context.Style.ColumnSpacing * 2 : 0;
+
+    private static DimF GetArrowSize(FontMetrics metrics)
+    {
+        var height = metrics.CapHeightOrEstimate;
+        return new DimF(height * ArrowWidthRatio, height);
     }
 }

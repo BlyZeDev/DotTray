@@ -12,7 +12,7 @@ public sealed record ImageOptions
     /// <summary>
     /// Opaque with linear interpolation
     /// </summary>
-    public static ImageOptions Default { get; } = new ImageOptions();
+    public static readonly ImageOptions Default = new ImageOptions();
 
     /// <summary>
     /// The opacity, from 0 (invisible) to 1 (opaque)
@@ -33,11 +33,8 @@ public sealed record ImageOptions
     } = InterpolationMode.Linear;
 
     /// <summary>
-    /// A brush that fills the shape of the image, or <see langword="null"/> to draw the image as it is
+    /// A brush drawn over the image within its shape, or <see langword="null"/> for none
     /// </summary>
-    /// <remarks>
-    /// <see cref="InterpolationMode"/> is not applied while tinting
-    /// </remarks>
     public IDirectBrush? Tint { get; init; }
 
     /// <summary>

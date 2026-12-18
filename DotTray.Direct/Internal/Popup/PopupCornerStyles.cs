@@ -1,5 +1,7 @@
 ﻿namespace DotTray.Direct.Internal.Popup;
 
+using DotTray.Direct.Styling;
+
 internal static class PopupCornerStyles
 {
     public static float RadiusOf(PopupCornerStyle style) => style switch

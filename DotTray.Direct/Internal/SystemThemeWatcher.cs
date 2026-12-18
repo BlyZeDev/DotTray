@@ -6,8 +6,8 @@ internal static class SystemThemeWatcher
 {
     private static readonly Lock SyncRoot = new Lock();
     private static readonly List<WeakReference<PopupStyle>> Adapting = [];
-    private static SystemAppearance? current;
 
+    private static SystemAppearance? current;
     public static SystemAppearance Current
     {
         get

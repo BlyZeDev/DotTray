@@ -99,7 +99,6 @@ public sealed class DirectImage
     /// <exception cref="InvalidDataException"></exception>
     public static DirectImage FromStream(Stream stream)
     {
-        ArgumentNullException.ThrowIfNull(stream);
         if (!stream.CanRead) throw new ArgumentException("The stream is not readable", nameof(stream));
 
         if (stream is MemoryStream memory && memory.TryGetBuffer(out var buffer)) return FromBytes(buffer.AsSpan((int)memory.Position));
@@ -122,8 +121,6 @@ public sealed class DirectImage
     /// <exception cref="InvalidDataException"></exception>
     public static DirectImage FromIconSource(IconSource source, int size = 32)
     {
-        ArgumentNullException.ThrowIfNull(source);
-
         var hIcon = source.CreateHandle(size);
 
         try
@@ -137,13 +134,11 @@ public sealed class DirectImage
         }
     }
 
-    internal static byte[] LoadPixels(string path, out int width, out int height)
+    private static byte[] LoadPixels(string path, out int width, out int height)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
         var fullPath = Path.GetFullPath(path);
-        if (!File.Exists(fullPath)) throw new FileNotFoundException("The image file was not found", fullPath);
-
-        return Wic.Load(fullPath, out width, out height);
+        return File.Exists(fullPath) ? Wic.Load(fullPath, out width, out height) : throw new FileNotFoundException("The image file was not found", fullPath);
     }
 }

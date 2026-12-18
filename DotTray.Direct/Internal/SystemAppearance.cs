@@ -6,16 +6,7 @@ using DotTray.Direct.Styling;
 using Microsoft.Win32;
 using System.Runtime.CompilerServices;
 
-internal sealed record SystemAppearance(
-    SystemTheme Theme,
-    string MenuFontFamily,
-    float MenuFontSize,
-    int MenuFontWeight,
-    Rgba MenuColor,
-    Rgba MenuTextColor,
-    Rgba HighlightColor,
-    Rgba HighlightTextColor,
-    Rgba GrayTextColor)
+internal sealed record SystemAppearance(SystemTheme Theme, string MenuFontFamily, float MenuFontSize, int MenuFontWeight, Rgba MenuColor, Rgba MenuTextColor, Rgba HighlightColor, Rgba HighlightTextColor, Rgba GrayTextColor)
 {
     private const string FallbackFontFamily = "Segoe UI";
     private const float FallbackFontSize = 12f;

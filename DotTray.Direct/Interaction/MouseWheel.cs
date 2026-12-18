@@ -20,9 +20,14 @@ public sealed class MouseWheel : MouseInteraction
     /// </summary>
     public required bool IsHorizontal { get; init; }
 
+    /// <summary>
+    /// Set to <see langword="true"/> to keep the menu from scrolling
+    /// </summary>
+    public bool Handled { get; set; }
+
     private protected override void AppendMembers(StringBuilder builder)
     {
-        builder.Append("Delta = ").Append(Delta).Append(", IsHorizontal = ").Append(IsHorizontal).Append(", ");
+        builder.Append("Delta = ").Append(Delta).Append(", IsHorizontal = ").Append(IsHorizontal).Append(", Handled = ").Append(Handled).Append(", ");
         base.AppendMembers(builder);
     }
 }

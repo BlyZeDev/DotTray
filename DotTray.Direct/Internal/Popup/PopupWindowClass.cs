@@ -13,28 +13,28 @@ internal static unsafe class PopupWindowClass
 
     private static readonly Lock SyncRoot = new Lock();
 
-    private static nint hInstance;
-    private static nint popupClass;
-    private static nint shadowClass;
-    private static nint dispatcherClass;
+    private static nint curHInstance;
+    private static nint curPopupClass;
+    private static nint curShadowClass;
+    private static nint curDispatcherClass;
 
     public static nint ArrowCursor { get; }
 
     static PopupWindowClass() => ArrowCursor = PInvoke.LoadCursor(nint.Zero, PInvoke.IDC_ARROW);
 
-    public static void EnsureRegistered(out nint instance, out nint popup, out nint shadow, out nint dispatcher)
+    public static void EnsureRegistered(out nint hInstance, out nint popupClass, out nint shadowClass, out nint dispatcherClass)
     {
         lock (SyncRoot)
         {
-            if (hInstance == nint.Zero) hInstance = NativeLibrary.GetMainProgramHandle();
-            if (popupClass == nint.Zero) popupClass = Register(PopupClassName, (nint)(delegate* unmanaged[Stdcall]<nint, uint, nint, nint, nint>)&PopupWndProc, 0, true);
-            if (shadowClass == nint.Zero) shadowClass = Register(ShadowClassName, (nint)(delegate* unmanaged[Stdcall]<nint, uint, nint, nint, nint>)&ShadowWndProc, 0, false);
-            if (dispatcherClass == nint.Zero) dispatcherClass = Register(DispatcherClassName, (nint)(delegate* unmanaged[Stdcall]<nint, uint, nint, nint, nint>)&DispatcherWndProc, 0, false);
+            if (curHInstance == nint.Zero) curHInstance = NativeLibrary.GetMainProgramHandle();
+            if (curPopupClass == nint.Zero) curPopupClass = Register(PopupClassName, (nint)(delegate* unmanaged[Stdcall]<nint, uint, nint, nint, nint>)&PopupWndProc, 0, true);
+            if (curShadowClass == nint.Zero) curShadowClass = Register(ShadowClassName, (nint)(delegate* unmanaged[Stdcall]<nint, uint, nint, nint, nint>)&ShadowWndProc, 0, false);
+            if (curDispatcherClass == nint.Zero) curDispatcherClass = Register(DispatcherClassName, (nint)(delegate* unmanaged[Stdcall]<nint, uint, nint, nint, nint>)&DispatcherWndProc, 0, false);
 
-            instance = hInstance;
-            popup = popupClass;
-            shadow = shadowClass;
-            dispatcher = dispatcherClass;
+            hInstance = curHInstance;
+            popupClass = curPopupClass;
+            shadowClass = curShadowClass;
+            dispatcherClass = curDispatcherClass;
         }
     }
 
@@ -91,7 +91,7 @@ internal static unsafe class PopupWindowClass
         {
             cbSize = (uint)Unsafe.SizeOf<WNDCLASSEX>(),
             lpfnWndProc = wndProc,
-            hInstance = hInstance,
+            hInstance = curHInstance,
             lpszClassName = name,
             hbrBackground = nint.Zero,
             hCursor = useArrowCursor ? ArrowCursor : nint.Zero,

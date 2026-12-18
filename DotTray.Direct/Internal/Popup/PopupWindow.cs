@@ -59,11 +59,17 @@ internal sealed class PopupWindow : IDisposable
     private bool menuPrepared;
     private bool destroyed;
 
+    private Rect Viewport => scroll.Enabled
+        ? new Rect(0, scroll.ViewportTop, windowSize.Width, scroll.ViewportBottom - scroll.ViewportTop)
+        : new Rect(0, 0, windowSize.Width, windowSize.Height);
+
     public nint HWnd { get; }
 
     public PopupWindow? Parent { get; }
 
     public Rect ScreenBounds { get; private set; }
+
+    public bool IsRightToLeft => style.FlowDirection is FlowDirection.RightToLeft;
 
     public PopupWindow(PopupSession session, PopupWindow? parent, PopupMenu menu, Rect anchorScreenRect, Rect? exclude, bool selectFirstItem)
     {
@@ -117,8 +123,6 @@ internal sealed class PopupWindow : IDisposable
             throw;
         }
     }
-
-    public bool IsRightToLeft => style.FlowDirection == FlowDirection.RightToLeft;
 
     public void Show(bool activate)
     {
@@ -243,7 +247,7 @@ internal sealed class PopupWindow : IDisposable
         var button = ScrollButtonAt(state.Dip);
         if (button != 0)
         {
-            if (down && changed == MouseButtons.Left) ScrollByItems(button);
+            if (down && changed is MouseButtons.Left) ScrollByItems(button);
             return;
         }
 
@@ -256,10 +260,9 @@ internal sealed class PopupWindow : IDisposable
             return;
         }
 
-        var up = MakeUp(item, state, changed);
+        Deliver(item, MakeUp(item, state, changed));
 
-        if (changed == MouseButtons.Left) Activate(item, up, false);
-        else Deliver(item, up);
+        if (changed is MouseButtons.Left) Activate(item, ActivationSource.Mouse, state.Modifiers, false);
     }
 
     public void HandlePointerWheel(Pos screen, MouseButtons buttons, KeyModifiers modifiers, int delta, bool horizontal)
@@ -379,28 +382,25 @@ internal sealed class PopupWindow : IDisposable
         switch (msg)
         {
             case PInvoke.WM_NCACTIVATE: return 1;
-            case PInvoke.WM_SETCURSOR:
-                PInvoke.SetCursor(PopupWindowClass.ArrowCursor);
-                return 1;
+            case PInvoke.WM_SETCURSOR: PInvoke.SetCursor(PopupWindowClass.ArrowCursor); return 1;
             case WM_APP_LAYOUT: return HandleLayoutRequest();
             case PInvoke.WM_TIMER: return HandleTimer(wParam);
             case PInvoke.WM_ERASEBKGND: return 1;
             case PInvoke.WM_PAINT: return HandlePaint(hWnd);
 
-            case PInvoke.WM_MOUSEMOVE:
-            case PInvoke.WM_LBUTTONDOWN:
-            case PInvoke.WM_LBUTTONUP:
-            case PInvoke.WM_RBUTTONDOWN:
-            case PInvoke.WM_RBUTTONUP:
-            case PInvoke.WM_MBUTTONDOWN:
-            case PInvoke.WM_MBUTTONUP:
-            case PInvoke.WM_XBUTTONDOWN:
-            case PInvoke.WM_XBUTTONUP:
+            case PInvoke.WM_MOUSEMOVE
+            or PInvoke.WM_LBUTTONDOWN
+            or PInvoke.WM_LBUTTONUP
+            or PInvoke.WM_RBUTTONDOWN
+            or PInvoke.WM_RBUTTONUP
+            or PInvoke.WM_MBUTTONDOWN
+            or PInvoke.WM_MBUTTONUP
+            or PInvoke.WM_XBUTTONDOWN
+            or PInvoke.WM_XBUTTONUP:
                 _session.OnMouse(this, msg, wParam, lParam);
                 return msg is PInvoke.WM_XBUTTONDOWN or PInvoke.WM_XBUTTONUP ? 1 : 0;
 
-            case PInvoke.WM_MOUSEWHEEL:
-            case PInvoke.WM_MOUSEHWHEEL:
+            case PInvoke.WM_MOUSEWHEEL or PInvoke.WM_MOUSEHWHEEL:
                 _session.OnMouseWheel(wParam, lParam, msg == PInvoke.WM_MOUSEHWHEEL);
                 return 0;
 
@@ -408,8 +408,7 @@ internal sealed class PopupWindow : IDisposable
                 _session.OnKeyDown((int)wParam, lParam);
                 return 0;
 
-            case PInvoke.WM_KEYUP:
-            case PInvoke.WM_SYSKEYUP:
+            case PInvoke.WM_KEYUP or PInvoke.WM_SYSKEYUP:
                 _session.OnKeyUp((int)wParam);
                 return 0;
 
@@ -462,11 +461,7 @@ internal sealed class PopupWindow : IDisposable
         var position = CalculatePosition(pixelSize, workArea);
 
         var content = new Rect(position.X, position.Y, pixelSize.Width, pixelSize.Height);
-        var window = new Rect(
-            content.X - margins.Left,
-            content.Y - margins.Top,
-            content.Width + margins.Left + margins.Right,
-            content.Height + margins.Top + margins.Bottom);
+        var window = new Rect(content.X - margins.Left, content.Y - margins.Top, content.Width + margins.Left + margins.Right, content.Height + margins.Top + margins.Bottom);
 
         return (content, window);
     }
@@ -475,8 +470,7 @@ internal sealed class PopupWindow : IDisposable
     {
         if (ReferenceEquals(style, resolved)) return;
 
-        if (style is not null) style.Changed -= RequestLayout;
-
+        style?.Changed -= RequestLayout;
         style = resolved;
         style.Changed += RequestLayout;
     }
@@ -592,7 +586,7 @@ internal sealed class PopupWindow : IDisposable
     {
         if (!PopupInput.AnimationsEnabled()) return TimeSpan.Zero;
 
-        var animation = phase == PopupAnimationPhase.Open ? style.ShowAnimation : style.HideAnimation;
+        var animation = phase is PopupAnimationPhase.Open ? style.ShowAnimation : style.HideAnimation;
         if (ReferenceEquals(animation, NoAnimation.Instance)) return TimeSpan.Zero;
 
         var context = new PopupAnimationContext(phase, Parent is not null, windowSize, direction, GetAnchorPoint());
@@ -667,22 +661,16 @@ internal sealed class PopupWindow : IDisposable
         context.DrawChevron(new RectF(centerX - width / 2f, downCenter - height / 2f, width, height), downBrush, Direction.Down, stroke);
     }
 
-    private Rect Viewport => scroll.Enabled
-        ? new Rect(0, scroll.ViewportTop, windowSize.Width, scroll.ViewportBottom - scroll.ViewportTop)
-        : new Rect(0, 0, windowSize.Width, windowSize.Height);
-
     private Rect VisualBounds(int index)
     {
         var bounds = layout.Items[index].Bounds;
-        if (!scroll.Enabled) return bounds;
-
-        return new Rect(bounds.X, bounds.Y + ScrollButtonHeight - scroll.Offset, bounds.Width, bounds.Height);
+        return scroll.Enabled ? new Rect(bounds.X, bounds.Y + ScrollButtonHeight - scroll.Offset, bounds.Width, bounds.Height) : bounds;
     }
 
     private Rect VisualBoundsOf(MenuItemBase item)
     {
         var index = layout.IndexOf(item);
-        return index >= 0 ? VisualBounds(index) : default;
+        return index >= 0 ? VisualBounds(index) : Rect.Empty;
     }
 
     private MenuItemBase? HitItem(Pos dip)
@@ -706,7 +694,7 @@ internal sealed class PopupWindow : IDisposable
         if (!scroll.Enabled || dip.X < 0 || dip.X >= windowSize.Width) return 0;
 
         if (dip.Y >= 0 && dip.Y < scroll.ViewportTop) return -1;
-        if (dip.Y >= scroll.ViewportBottom && dip.Y < windowSize.Height) return +1;
+        if (dip.Y >= scroll.ViewportBottom && dip.Y < windowSize.Height) return 1;
 
         return 0;
     }
@@ -865,8 +853,7 @@ internal sealed class PopupWindow : IDisposable
         var context = new DrawingContext(_surface, windowSize, style)
         {
             MnemonicsVisible = _session.MnemonicsVisible,
-            LeadingColumnWidth = layout.Columns.Leading,
-            TrailingColumnWidth = layout.Columns.Trailing
+            LeadingWidth = layout.LeadingWidth
         };
 
         using (_surface.BeginDraw())
@@ -932,7 +919,7 @@ internal sealed class PopupWindow : IDisposable
 
         _menu.Updated -= RequestLayout;
         _menu.Invalidated -= Invalidate;
-        if (style is not null) style.Changed -= RequestLayout;
+        style?.Changed -= RequestLayout;
 
         try
         {
@@ -968,7 +955,10 @@ internal sealed class PopupWindow : IDisposable
 
     private void CleanupAll()
     {
-        foreach (var item in _prepared.ToArray()) CleanupItem(item);
+        foreach (var item in _prepared.ToArray())
+        {
+            CleanupItem(item);
+        }
         _prepared.Clear();
 
         if (!menuPrepared) return;
@@ -977,18 +967,6 @@ internal sealed class PopupWindow : IDisposable
         try
         {
             _menu.Cleanup();
-        }
-        catch (Exception ex)
-        {
-            PopupThread.Fail(ex);
-        }
-    }
-
-    private static void CleanupItem(MenuItemBase item)
-    {
-        try
-        {
-            item.Cleanup();
         }
         catch (Exception ex)
         {
@@ -1006,11 +984,6 @@ internal sealed class PopupWindow : IDisposable
         {
             PopupThread.Fail(ex);
         }
-    }
-
-    private static void Deliver(MenuItemBase item, ItemInteraction interaction)
-    {
-        if (item is IInteractive interactive) interactive.OnInteraction(interaction);
     }
 
     private void EnterItem(MenuItemBase item, PointerState state)
@@ -1060,12 +1033,18 @@ internal sealed class PopupWindow : IDisposable
         KillOpenTimer();
         scheduledSubmenu = null;
 
-        if (previous is not null) Deliver(previous, new FocusLost { Modifiers = PopupInput.GetModifiers() });
+        if (previous is not null)
+        {
+            Deliver(previous, new FocusLost
+            {
+                Modifiers = PopupInput.GetModifiers()
+            });
+        }
 
         if (openSubmenu.Owner is not null)
         {
             if (ReferenceEquals(openSubmenu.Owner, item)) KillCloseTimer();
-            else if (source == FocusSource.Mouse) StartCloseTimer();
+            else if (source is FocusSource.Mouse) StartCloseTimer();
             else CloseOpenSubmenu();
         }
 
@@ -1082,7 +1061,10 @@ internal sealed class PopupWindow : IDisposable
         KillOpenTimer();
         scheduledSubmenu = null;
 
-        Deliver(previous, new FocusLost { Modifiers = PopupInput.GetModifiers() });
+        Deliver(previous, new FocusLost
+        {
+            Modifiers = PopupInput.GetModifiers()
+        });
 
         if (openSubmenu.Owner is not null) StartCloseTimer();
 
@@ -1149,38 +1131,44 @@ internal sealed class PopupWindow : IDisposable
         }
     }
 
-    private void Activate(MenuItemBase item, ItemInteraction interaction, bool viaKeyboard)
+    private void Activate(MenuItemBase item, ActivationSource source, KeyModifiers modifiers, bool viaKeyboard)
     {
+        if (item is not IInteractive interactive || item is MenuItem { IsDisabled: true }) return;
+
+        var activating = new Activating
+        {
+            Modifiers = modifiers,
+            Source = source
+        };
+        interactive.OnInteraction(activating);
+
+        var activated = new Activated
+        {
+            Modifiers = modifiers,
+            Source = source
+        };
+
+        if (activating.Handled)
+        {
+            interactive.OnInteraction(activated);
+            return;
+        }
+
         if (HasSubmenu(item))
         {
-            Deliver(item, interaction);
-            if (interaction.Handled) return;
-
             KillOpenTimer();
             OpenSubmenu(item, viaKeyboard);
             return;
         }
 
-        if (item is not IInteractive interactive || interactive.StaysOpenOnActivation || IsDisabled(item))
-        {
-            Deliver(item, interaction);
-            return;
-        }
-
-        _session.DismissThenDeliver(interactive, interaction);
+        _session.DismissThenDeliver(interactive, activated);
     }
-
-    private static bool IsDisabled(MenuItemBase item) => item is MenuItem { IsDisabled: true };
 
     private void ActivateFocused(ActivationSource source)
     {
         if (focused is null) return;
 
-        Activate(focused, new KeyboardActivated
-        {
-            Modifiers = PopupInput.GetModifiers(),
-            Source = source
-        }, true);
+        Activate(focused, source, PopupInput.GetModifiers(), true);
     }
 
     private void OpenFocusedSubmenu()
@@ -1190,8 +1178,6 @@ internal sealed class PopupWindow : IDisposable
         KillOpenTimer();
         OpenSubmenu(focused, true);
     }
-
-    private static bool HasSubmenu(MenuItemBase item) => item is ISubmenuHost host && !host.Submenu.Items.IsEmpty;
 
     private void StartOpenTimer()
     {
@@ -1306,6 +1292,25 @@ internal sealed class PopupWindow : IDisposable
     private int ToPixels(int dips) => PixelGrid.ToPixel(dips, _scale);
 
     private Pos ToDipPoint(Pos pixel) => new Pos(PixelGrid.ToDip(pixel.X, _scale), PixelGrid.ToDip(pixel.Y, _scale));
+
+    private static void CleanupItem(MenuItemBase item)
+    {
+        try
+        {
+            item.Cleanup();
+        }
+        catch (Exception ex)
+        {
+            PopupThread.Fail(ex);
+        }
+    }
+
+    private static void Deliver(MenuItemBase item, ItemInteraction interaction)
+    {
+        if (item is IInteractive interactive) interactive.OnInteraction(interaction);
+    }
+
+    private static bool HasSubmenu(MenuItemBase item) => item is ISubmenuHost host && !host.Submenu.Items.IsEmpty;
 
     private readonly record struct PointerState(Pos Screen, Pos Dip, MouseButtons Buttons, KeyModifiers Modifiers);
 

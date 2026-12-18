@@ -8,14 +8,13 @@ public sealed class Fade : IAnimation
     /// <summary>
     /// The duration
     /// </summary>
+    /// <remarks>
+    /// Negative duration gets clamped to <see cref="TimeSpan.Zero"/>
+    /// </remarks>
     public required TimeSpan Duration
     {
         get;
-        init
-        {
-            ArgumentOutOfRangeException.ThrowIfLessThan(value, TimeSpan.Zero);
-            field = value;
-        }
+        init => field = value < TimeSpan.Zero ? TimeSpan.Zero : value;
     }
 
     /// <summary>

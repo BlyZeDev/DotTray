@@ -102,10 +102,12 @@ public readonly record struct Rgba
         if (span.Length > 0 && span[0] == '#') span = span[1..];
         if (span.Length is not (6 or 8)) throw new FormatException("Hex string must be in #RRGGBB or #RRGGBBAA format");
         
-        if (!byte.TryParse(span[0..2], System.Globalization.NumberStyles.HexNumber, null, out byte r) ||
-            !byte.TryParse(span[2..4], System.Globalization.NumberStyles.HexNumber, null, out byte g) ||
-            !byte.TryParse(span[4..6], System.Globalization.NumberStyles.HexNumber, null, out byte b))
+        if (!byte.TryParse(span[0..2], System.Globalization.NumberStyles.HexNumber, null, out byte r)
+            || !byte.TryParse(span[2..4], System.Globalization.NumberStyles.HexNumber, null, out byte g)
+            || !byte.TryParse(span[4..6], System.Globalization.NumberStyles.HexNumber, null, out byte b))
+        {
             throw new FormatException("Invalid hex color components");
+        }
 
         var a = Max;
         if (span.Length == 8)

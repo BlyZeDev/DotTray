@@ -7,7 +7,7 @@ using System.Text;
 /// Something that happened to a menu item, like the pointer entering it or a key press while it has the focus
 /// </summary>
 /// <remarks>
-/// Delivered on the popup thread
+/// Delivered on the popup thread. Interactions with a default action of the menu have a <c>Handled</c> property to prevent it
 /// </remarks>
 public abstract class ItemInteraction
 {
@@ -20,14 +20,6 @@ public abstract class ItemInteraction
         init => field = Ensure.EnumFlagsAreValid(value);
     }
 
-    /// <summary>
-    /// Set to <see langword="true"/> to prevent the default action of the menu
-    /// </summary>
-    /// <remarks>
-    /// For <see cref="FocusGained"/> this refuses the focus. Interactions without a default action ignore it, like an activation that is delivered after the menu closed
-    /// </remarks>
-    public bool Handled { get; set; }
-
     private protected ItemInteraction() { }
 
     /// <inheritdoc/>
@@ -35,7 +27,7 @@ public abstract class ItemInteraction
     {
         var builder = new StringBuilder(GetType().Name).Append(" { ");
         AppendMembers(builder);
-        builder.Append("Modifiers = ").Append(Modifiers).Append(", Handled = ").Append(Handled).Append(" }");
+        builder.Append("Modifiers = ").Append(Modifiers).Append(" }");
 
         return builder.ToString();
     }

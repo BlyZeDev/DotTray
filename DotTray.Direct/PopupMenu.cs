@@ -83,7 +83,10 @@ public class PopupMenu
     public void ForceUpdate()
     {
         var root = this;
-        while (root.parentMenu is not null) root = root.parentMenu;
+        while (root.parentMenu is not null)
+        {
+            root = root.parentMenu;
+        }
 
         root.handler?.ForceUpdate();
         RaiseUpdated();

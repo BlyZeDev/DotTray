@@ -6,7 +6,7 @@ using DotTray.Direct.Primitives;
 
 internal sealed class PopupLayout
 {
-    public static PopupLayout Empty { get; } = new PopupLayout(Dim.Empty, [], ItemColumns.None);
+    public static readonly PopupLayout Empty = new PopupLayout(Dim.Empty, [], 0);
 
     private readonly ItemLayout[] _items;
 
@@ -14,26 +14,25 @@ internal sealed class PopupLayout
 
     public ReadOnlySpan<ItemLayout> Items => _items;
 
-    public ItemColumns Columns { get; }
+    public int LeadingWidth { get; }
 
-    private PopupLayout(Dim size, ItemLayout[] items, ItemColumns columns)
+    private PopupLayout(Dim size, ItemLayout[] items, int leadingWidth)
     {
         Size = size;
         _items = items;
-        Columns = columns;
+        LeadingWidth = leadingWidth;
     }
 
     public static PopupLayout Measure(ReadOnlySpan<MenuItemBase> items, MeasuringContext measuring, int padding)
     {
-        var columns = ItemColumns.None;
+        var leadingWidth = 0;
 
         for (var i = 0; i < items.Length; i++)
         {
-            columns = ItemColumns.Max(columns, items[i].MeasureColumns(measuring));
+            if (items[i] is MenuItem menuItem) leadingWidth = Math.Max(leadingWidth, menuItem.MeasureLeadingColumn(measuring));
         }
 
-        measuring.LeadingColumnWidth = Math.Max(0, columns.Leading);
-        measuring.TrailingColumnWidth = Math.Max(0, columns.Trailing);
+        measuring.LeadingWidth = leadingWidth;
 
         var maxWidth = 0;
         Span<int> heights = items.Length > 16 ? new int[items.Length] : stackalloc int[items.Length];
@@ -62,7 +61,7 @@ internal sealed class PopupLayout
             itemTop += heights[i];
         }
 
-        return new PopupLayout(new Dim(maxWidth + padding * 2, itemTop + padding), layout, new ItemColumns(measuring.LeadingColumnWidth, measuring.TrailingColumnWidth));
+        return new PopupLayout(new Dim(maxWidth + padding * 2, itemTop + padding), layout, leadingWidth);
     }
 
     public int IndexOf(MenuItemBase? item)

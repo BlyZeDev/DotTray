@@ -197,7 +197,7 @@ file static class Checks
     private static void CheckItems()
     {
         var item = new MenuItem { Text = "Item", AccessKey = 'i', ShortcutText = "Ctrl+I" };
-        Check("MenuItem defaults", !item.IsDisabled && !item.StaysOpenOnActivation && item.TextInfo is null && item.Submenu.Items.IsEmpty);
+        Check("MenuItem defaults", !item.IsDisabled && item.TextInfo is null && item.Submenu.Items.IsEmpty);
         Check("An empty shortcut text is null", new MenuItem { ShortcutText = "" }.ShortcutText is null);
 
         var styled = item.SetSubmenu<StyledMenu>(menu => menu.ShowAccent = true);
@@ -217,29 +217,30 @@ file static class Checks
         var interactive = (IInteractive)toggle;
 
         interactive.OnInteraction(MouseUpOf(MouseButtons.Left));
-        interactive.OnInteraction(MouseUpOf(MouseButtons.Right));
-        Check("CheckItem toggles on a left click only", toggle.IsChecked && interacted.Count == 2);
+        interactive.OnInteraction(ActivatingOf(ActivationSource.Mouse));
+        Check("CheckItem doesn't toggle before it is activated", !toggle.IsChecked && interacted.Count == 2);
 
-        interactive.OnInteraction(new KeyboardActivated { Modifiers = KeyModifiers.None, Source = ActivationSource.Space });
-        Check("CheckItem toggles on keyboard activation", !toggle.IsChecked);
+        interactive.OnInteraction(ActivatedOf(ActivationSource.Space));
+        Check("CheckItem toggles on Activated", toggle.IsChecked);
 
-        var up = MouseUpOf(MouseButtons.Left);
-        ((IInteractive)new MenuItem { Interacted = interaction => interaction.Handled = true }).OnInteraction(up);
-        Check("Interacted can handle an interaction", up.Handled);
+        var activating = ActivatingOf(ActivationSource.Enter);
+        ((IInteractive)new MenuItem { Interacted = Menus.StayOpen }).OnInteraction(activating);
+        Check("Handling Activating keeps the menu open", activating.Handled);
 
         var raised = 0;
-        ((IInteractive)new MenuItem { IsDisabled = true, Interacted = _ => raised++ }).OnInteraction(MouseUpOf(MouseButtons.Left));
-        Check("A disabled item is not interacted with", raised == 0);
+        var gained = new FocusGained { Modifiers = KeyModifiers.None, Source = FocusSource.Keyboard };
+        var disabled = (IInteractive)new MenuItem { IsDisabled = true, Interacted = _ => raised++ };
+        disabled.OnInteraction(gained);
+        disabled.OnInteraction(ActivatedOf(ActivationSource.Mouse));
+        Check("A disabled item refuses the focus and is not interacted with", raised == 0 && gained.Handled);
 
         Throws<ArgumentOutOfRangeException>("Invalid modifier flags", () => new FocusLost { Modifiers = (KeyModifiers)0xFF00 });
         Throws<ArgumentOutOfRangeException>("Invalid mouse buttons", () => MouseUpOf((MouseButtons)0x7000));
         Check("Key codes without a name are accepted", new KeyDown { Modifiers = KeyModifiers.None, Key = (Key)0xF3, IsRepeat = false }.Key == (Key)0xF3);
 
-        Check("IsActivation", MouseUpOf(MouseButtons.Left).IsActivation()
-            && new KeyboardActivated { Modifiers = KeyModifiers.None, Source = ActivationSource.Enter }.IsActivation()
-            && !MouseUpOf(MouseButtons.Right).IsActivation());
-        Check("ToString", MouseUpOf(MouseButtons.Left).ToString().Contains("Button = Left", StringComparison.Ordinal));
-        Check("StaysOpenOnActivation", !((IInteractive)new MenuItem()).StaysOpenOnActivation && ((IInteractive)new SliderItem()).StaysOpenOnActivation);
+        var up = MouseUpOf(MouseButtons.Left).ToString();
+        Check("ToString shows Handled only where it exists", up.Contains("Button = Left", StringComparison.Ordinal) && !up.Contains("Handled", StringComparison.Ordinal)
+            && ActivatingOf(ActivationSource.Mouse).ToString().Contains("Handled = False", StringComparison.Ordinal));
     }
 
     private static void CheckStyles()
@@ -316,6 +317,10 @@ file static class Checks
         Button = button
     };
 
+    private static Activating ActivatingOf(ActivationSource source) => new Activating { Modifiers = KeyModifiers.None, Source = source };
+
+    private static Activated ActivatedOf(ActivationSource source) => new Activated { Modifiers = KeyModifiers.None, Source = source };
+
     private static bool Near(float actual, float expected) => MathF.Abs(actual - expected) <= 0.01f;
 
     private static void Check(string name, bool condition)
@@ -350,9 +355,15 @@ file static class Checks
 
 file static class Menus
 {
-    public static Action<ItemInteraction> OnActivated(Action action) => interaction =>
+    public static readonly Action<ItemInteraction> StayOpen = interaction =>
     {
-        if (interaction.IsActivation()) action();
+        if (interaction is Activating activating) activating.Handled = true;
+    };
+
+    public static Action<ItemInteraction> OnActivated(Action action, bool stayOpen = false) => interaction =>
+    {
+        if (interaction is Activating activating) activating.Handled = stayOpen;
+        else if (interaction is Activated) action();
     };
 
     public static Action<ItemInteraction> Log(string name) => interaction =>
@@ -372,8 +383,7 @@ file static class Menus
     public static MenuItem AddAction(this MenuItemCollection items, string text, Action action) => items.Add<MenuItem>(x =>
     {
         x.Text = text;
-        x.StaysOpenOnActivation = true;
-        x.Interacted = OnActivated(action);
+        x.Interacted = OnActivated(action, stayOpen: true);
     });
 
     public static MenuItem AddCycle<T>(this MenuItemCollection items, string name, (string Label, T Value)[] options, Action<T> apply, int initial = 0) => items.Add<MenuItem>(x =>
@@ -381,13 +391,12 @@ file static class Menus
         var index = initial;
 
         x.Text = $"{name}: {options[index].Label}";
-        x.StaysOpenOnActivation = true;
         x.Interacted = OnActivated(() =>
         {
             index = (index + 1) % options.Length;
             apply(options[index].Value);
             x.Text = $"{name}: {options[index].Label}";
-        });
+        }, stayOpen: true);
     });
 
     public static MenuItem AddEnumCycle<TEnum>(this MenuItemCollection items, string name, Action<TEnum> apply) where TEnum : struct, Enum
@@ -475,7 +484,7 @@ file static class ItemsScenario
         {
             x.Text = "Check, stays open";
             x.IsChecked = true;
-            x.StaysOpenOnActivation = true;
+            x.Interacted = Menus.StayOpen;
         });
 
         var group = new RadioItemGroup();
@@ -490,7 +499,7 @@ file static class ItemsScenario
                 x.Text = $"Radio {number}";
                 x.Group = group;
                 x.IsChecked = number == 1;
-                x.StaysOpenOnActivation = true;
+                x.Interacted = Menus.StayOpen;
             });
         }
 
@@ -587,12 +596,11 @@ file static class CollectionScenario
                 {
                     item.Number = number;
                     item.Text = $"Dynamic #{number}, click to remove";
-                    item.StaysOpenOnActivation = true;
                     item.Interacted = Menus.OnActivated(() =>
                     {
                         items.Remove(item);
                         Refresh();
-                    });
+                    }, stayOpen: true);
                 }
 
                 if (index is { } at) items.Insert<DynamicItem>(at, Configure);
@@ -827,20 +835,21 @@ file static class InteractionScenario
         var menu = handler.Menu;
         var items = menu.Items;
         var logMoves = false;
+        var stayOpen = true;
 
         menu.Opening += () => Console.WriteLine("Interaction menu: Opening");
         menu.Closed += () => Console.WriteLine($"Interaction menu: Closed, IsOpen: {handler.IsOpen}");
 
-        var log = items.Add<MenuItem>(x =>
+        items.Add<MenuItem>(x =>
         {
             x.Text = "Log every interaction of this item";
-            x.StaysOpenOnActivation = true;
             x.Interacted = interaction =>
             {
+                if (interaction is Activating activating) activating.Handled = stayOpen;
                 if (interaction is not MouseMoved || logMoves) Console.WriteLine($"{interaction}, IsOpen: {handler.IsOpen}");
             };
         });
-        items.AddCycle("Activating it", [("keeps the menu open", true), ("closes first, then delivers", false)], value => log.StaysOpenOnActivation = value);
+        items.AddCycle("Activating it", [("keeps the menu open", true), ("closes first, then delivers Activated", false)], value => stayOpen = value);
         items.AddCycle("Log MouseMoved", [("off", false), ("on", true)], value => logMoves = value);
 
         var keys = items.AddGroup("Access keys, press them while open");
@@ -873,14 +882,13 @@ file static class InteractionScenario
         items.Add<ToggleItem>(x =>
         {
             x.Text = "Toggles on a right click as well";
-            x.StaysOpenOnActivation = true;
+            x.Interacted = Menus.StayOpen;
         });
         items.Add<BadgeItem>(x =>
         {
             x.Text = "Badge, click to count";
             x.Count = 3;
-            x.StaysOpenOnActivation = true;
-            x.Interacted = Menus.OnActivated(() => x.Count++);
+            x.Interacted = Menus.OnActivated(() => x.Count++, stayOpen: true);
         });
         items.Add<SliderItem>();
 
@@ -1042,8 +1050,6 @@ file sealed class SliderItem : MenuItemBase, IInteractive
         }
     } = 50;
 
-    bool IInteractive.StaysOpenOnActivation => true;
-
     void IInteractive.OnInteraction(ItemInteraction interaction)
     {
         switch (interaction)
@@ -1052,8 +1058,9 @@ file sealed class SliderItem : MenuItemBase, IInteractive
             case FocusLost: focused = false; Invalidate(); break;
 
             case MouseWheel wheel: Value += wheel.Delta > 0 ? 5 : -5; wheel.Handled = true; break;
-            case KeyDown { Key: Key.Left }: Value -= 5; interaction.Handled = true; break;
-            case KeyDown { Key: Key.Right }: Value += 5; interaction.Handled = true; break;
+            case KeyDown { Key: Key.Left } left: Value -= 5; left.Handled = true; break;
+            case KeyDown { Key: Key.Right } right: Value += 5; right.Handled = true; break;
+            case Activating activating: activating.Handled = true; break;
 
             case MouseDown { Button: MouseButtons.Left } down: SetFromPosition(down.Position.X); break;
             case MouseMoved moved when moved.Buttons.HasFlag(MouseButtons.Left): SetFromPosition(moved.Position.X); break;

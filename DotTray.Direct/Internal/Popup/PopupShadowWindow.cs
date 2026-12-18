@@ -2,6 +2,7 @@
 
 using DotTray.Direct.Internal.Rendering;
 using DotTray.Direct.Primitives;
+using DotTray.Direct.Styling;
 using System.Runtime.InteropServices;
 
 internal sealed class PopupShadowWindow : IDisposable

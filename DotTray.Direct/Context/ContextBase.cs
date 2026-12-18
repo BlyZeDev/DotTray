@@ -49,23 +49,9 @@ public abstract class ContextBase
     /// <summary>
     /// Whether <see cref="FlowDirection"/> is <see cref="FlowDirection.RightToLeft"/>
     /// </summary>
-    public bool IsRightToLeft => FlowDirection == FlowDirection.RightToLeft;
+    public bool IsRightToLeft => FlowDirection is FlowDirection.RightToLeft;
 
-    /// <summary>
-    /// The width of the column at the start of the items, for icons and check marks, or 0 if no item needs it
-    /// </summary>
-    /// <remarks>
-    /// The largest <see cref="ItemColumns.Leading"/> of all items, so their texts line up. It is 0 during <see cref="Items.MenuItemBase.MeasureColumns(MeasuringContext)"/>
-    /// </remarks>
-    public int LeadingColumnWidth { get; internal set; }
-
-    /// <summary>
-    /// The width of the column at the end of the items, for submenu arrows and shortcuts, or 0 if no item needs it
-    /// </summary>
-    /// <remarks>
-    /// The largest <see cref="ItemColumns.Trailing"/> of all items. It is 0 during <see cref="Items.MenuItemBase.MeasureColumns(MeasuringContext)"/>
-    /// </remarks>
-    public int TrailingColumnWidth { get; internal set; }
+    internal int LeadingWidth { get; set; }
 
     internal ContextBase(DirectSurface surface, PopupStyle style)
     {

@@ -6,6 +6,7 @@ using DotTray.Direct.Internal;
 using DotTray.Direct.Items;
 using DotTray.Direct.Primitives;
 using DotTray.Direct.Typography;
+using System.Diagnostics.CodeAnalysis;
 
 /// <summary>
 /// How a <see cref="PopupMenu"/> and its items look
@@ -18,31 +19,7 @@ public sealed class PopupStyle
 {
     private static readonly Lazy<PopupStyle> SystemDefault = new Lazy<PopupStyle>(static () => new PopupStyle().AdaptToSystemTheme());
 
-    private IDirectBrush background = null!;
-    private IDirectBrush borderBrush = null!;
-    private float borderThickness = 1f;
-    private PopupCornerStyle cornerStyle = PopupCornerStyle.System;
-    private int padding = 4;
-    private PopupShadow shadow = null!;
-    private IAnimation showAnimation = SystemMenuAnimation.Instance;
-    private IAnimation hideAnimation = NoAnimation.Instance;
-    private FlowDirection flowDirection = SystemAppearance.ReadFlowDirection();
-    private TextInfo textInfo = null!;
-    private IDirectBrush itemBackground = null!;
-    private IDirectBrush itemForeground = null!;
-    private IDirectBrush itemBackgroundHover = null!;
-    private IDirectBrush itemForegroundHover = null!;
-    private IDirectBrush itemBackgroundDisabled = null!;
-    private IDirectBrush itemForegroundDisabled = null!;
-    private IDirectBrush itemSecondaryForeground = null!;
-    private float itemCornerRadius = 4f;
-    private int itemHorizontalPadding = 12;
-    private int itemVerticalPadding = 7;
-    private int iconSize = 16;
-    private int columnSpacing = 12;
-    private IDirectBrush separatorBrush = null!;
-    private int separatorThickness = 1;
-    private int separatorSpacing = 4;
+    private readonly Lock _syncRoot = new Lock();
 
     private Action<PopupStyle, SystemTheme>? adaptation;
     private volatile bool adapting;
@@ -75,12 +52,8 @@ public sealed class PopupStyle
     /// </summary>
     public IDirectBrush Background
     {
-        get => background;
-        set
-        {
-            ArgumentNullException.ThrowIfNull(value);
-            Set(ref background, value);
-        }
+        get;
+        set => Set(ref field, value);
     }
 
     /// <summary>
@@ -88,12 +61,8 @@ public sealed class PopupStyle
     /// </summary>
     public IDirectBrush BorderBrush
     {
-        get => borderBrush;
-        set
-        {
-            ArgumentNullException.ThrowIfNull(value);
-            Set(ref borderBrush, value);
-        }
+        get;
+        set => Set(ref field, value);
     }
 
     /// <summary>
@@ -101,48 +70,35 @@ public sealed class PopupStyle
     /// </summary>
     public float BorderThickness
     {
-        get => borderThickness;
-        set
-        {
-            Set(ref borderThickness, float.IsFinite(value) ? MathF.Max(0f, value) : 0f);
-        }
-    }
+        get;
+        set => Set(ref field, float.IsFinite(value) ? MathF.Max(0f, value) : 0f);
+    } = 1f;
 
     /// <summary>
     /// The corners of the window
     /// </summary>
     public PopupCornerStyle CornerStyle
     {
-        get => cornerStyle;
-        set
-        {
-            Set(ref cornerStyle, Ensure.EnumIsValid(value));
-        }
-    }
+        get;
+        set => Set(ref field, Ensure.EnumIsValid(value));
+    } = PopupCornerStyle.System;
 
     /// <summary>
     /// The space between the edge of the window and the items
     /// </summary>
     public int Padding
     {
-        get => padding;
-        set
-        {
-            Set(ref padding, Math.Max(0, value));
-        }
-    }
+        get;
+        set => Set(ref field, Math.Max(0, value));
+    } = 4;
 
     /// <summary>
     /// The shadow outside of the window, <see cref="PopupShadow.None"/> for none
     /// </summary>
     public PopupShadow Shadow
     {
-        get => shadow;
-        set
-        {
-            ArgumentNullException.ThrowIfNull(value);
-            Set(ref shadow, value);
-        }
+        get;
+        set => Set(ref field, value);
     }
 
     /// <summary>
@@ -153,13 +109,9 @@ public sealed class PopupStyle
     /// </remarks>
     public IAnimation ShowAnimation
     {
-        get => showAnimation;
-        set
-        {
-            ArgumentNullException.ThrowIfNull(value);
-            Set(ref showAnimation, value);
-        }
-    }
+        get;
+        set => Set(ref field, value);
+    } = SystemMenuAnimation.Instance;
 
     /// <summary>
     /// The animation when the popup closes, <see cref="NoAnimation.Instance"/> for none like native menus
@@ -169,37 +121,26 @@ public sealed class PopupStyle
     /// </remarks>
     public IAnimation HideAnimation
     {
-        get => hideAnimation;
-        set
-        {
-            ArgumentNullException.ThrowIfNull(value);
-            Set(ref hideAnimation, value);
-        }
-    }
+        get;
+        set => Set(ref field, value);
+    } = NoAnimation.Instance;
 
     /// <summary>
     /// The direction the content flows in, the default layout of the process by default
     /// </summary>
     public FlowDirection FlowDirection
     {
-        get => flowDirection;
-        set
-        {
-            Set(ref flowDirection, Ensure.EnumIsValid(value));
-        }
-    }
+        get;
+        set => Set(ref field, Ensure.EnumIsValid(value));
+    } = SystemAppearance.ReadFlowDirection();
 
     /// <summary>
     /// The text style of the items, the menu font of Windows by default
     /// </summary>
     public TextInfo TextInfo
     {
-        get => textInfo;
-        set
-        {
-            ArgumentNullException.ThrowIfNull(value);
-            Set(ref textInfo, value);
-        }
+        get;
+        set => Set(ref field, value);
     }
 
     /// <summary>
@@ -207,12 +148,8 @@ public sealed class PopupStyle
     /// </summary>
     public IDirectBrush ItemBackground
     {
-        get => itemBackground;
-        set
-        {
-            ArgumentNullException.ThrowIfNull(value);
-            Set(ref itemBackground, value);
-        }
+        get;
+        set => Set(ref field, value);
     }
 
     /// <summary>
@@ -220,12 +157,8 @@ public sealed class PopupStyle
     /// </summary>
     public IDirectBrush ItemForeground
     {
-        get => itemForeground;
-        set
-        {
-            ArgumentNullException.ThrowIfNull(value);
-            Set(ref itemForeground, value);
-        }
+        get;
+        set => Set(ref field, value);
     }
 
     /// <summary>
@@ -233,12 +166,8 @@ public sealed class PopupStyle
     /// </summary>
     public IDirectBrush ItemBackgroundHover
     {
-        get => itemBackgroundHover;
-        set
-        {
-            ArgumentNullException.ThrowIfNull(value);
-            Set(ref itemBackgroundHover, value);
-        }
+        get;
+        set => Set(ref field, value);
     }
 
     /// <summary>
@@ -246,12 +175,8 @@ public sealed class PopupStyle
     /// </summary>
     public IDirectBrush ItemForegroundHover
     {
-        get => itemForegroundHover;
-        set
-        {
-            ArgumentNullException.ThrowIfNull(value);
-            Set(ref itemForegroundHover, value);
-        }
+        get;
+        set => Set(ref field, value);
     }
 
     /// <summary>
@@ -259,12 +184,8 @@ public sealed class PopupStyle
     /// </summary>
     public IDirectBrush ItemBackgroundDisabled
     {
-        get => itemBackgroundDisabled;
-        set
-        {
-            ArgumentNullException.ThrowIfNull(value);
-            Set(ref itemBackgroundDisabled, value);
-        }
+        get;
+        set => Set(ref field, value);
     }
 
     /// <summary>
@@ -272,12 +193,8 @@ public sealed class PopupStyle
     /// </summary>
     public IDirectBrush ItemForegroundDisabled
     {
-        get => itemForegroundDisabled;
-        set
-        {
-            ArgumentNullException.ThrowIfNull(value);
-            Set(ref itemForegroundDisabled, value);
-        }
+        get;
+        set => Set(ref field, value);
     }
 
     /// <summary>
@@ -285,12 +202,8 @@ public sealed class PopupStyle
     /// </summary>
     public IDirectBrush ItemSecondaryForeground
     {
-        get => itemSecondaryForeground;
-        set
-        {
-            ArgumentNullException.ThrowIfNull(value);
-            Set(ref itemSecondaryForeground, value);
-        }
+        get;
+        set => Set(ref field, value);
     }
 
     /// <summary>
@@ -298,72 +211,53 @@ public sealed class PopupStyle
     /// </summary>
     public float ItemCornerRadius
     {
-        get => itemCornerRadius;
-        set
-        {
-            Set(ref itemCornerRadius, float.IsFinite(value) ? MathF.Max(0f, value) : 0f);
-        }
-    }
+        get;
+        set => Set(ref field, float.IsFinite(value) ? MathF.Max(0f, value) : 0f);
+    } = 4f;
 
     /// <summary>
     /// The space between the left and right edge of an item and its content
     /// </summary>
     public int ItemHorizontalPadding
     {
-        get => itemHorizontalPadding;
-        set
-        {
-            Set(ref itemHorizontalPadding, Math.Max(0, value));
-        }
-    }
+        get;
+        set => Set(ref field, Math.Max(0, value));
+    } = 12;
 
     /// <summary>
     /// The space between the top and bottom edge of an item and its content
     /// </summary>
     public int ItemVerticalPadding
     {
-        get => itemVerticalPadding;
-        set
-        {
-            Set(ref itemVerticalPadding, Math.Max(0, value));
-        }
-    }
+        get;
+        set => Set(ref field, Math.Max(0, value));
+    } = 7;
 
     /// <summary>
     /// The size of icons and the width of the column for icons and check marks
     /// </summary>
     public int IconSize
     {
-        get => iconSize;
-        set
-        {
-            Set(ref iconSize, Math.Max(1, value));
-        }
-    }
+        get;
+        set => Set(ref field, Math.Max(1, value));
+    } = 16;
 
     /// <summary>
     /// The space between the icon column and the text, twice as wide before <see cref="MenuItem.ShortcutText"/>
     /// </summary>
     public int ColumnSpacing
     {
-        get => columnSpacing;
-        set
-        {
-            Set(ref columnSpacing, Math.Max(0, value));
-        }
-    }
+        get;
+        set => Set(ref field, Math.Max(0, value));
+    } = 12;
 
     /// <summary>
     /// The brush of separator lines
     /// </summary>
     public IDirectBrush SeparatorBrush
     {
-        get => separatorBrush;
-        set
-        {
-            ArgumentNullException.ThrowIfNull(value);
-            Set(ref separatorBrush, value);
-        }
+        get;
+        set => Set(ref field, value);
     }
 
     /// <summary>
@@ -371,24 +265,18 @@ public sealed class PopupStyle
     /// </summary>
     public int SeparatorThickness
     {
-        get => separatorThickness;
-        set
-        {
-            Set(ref separatorThickness, Math.Max(1, value));
-        }
-    }
+        get;
+        set => Set(ref field, Math.Max(1, value));
+    } = 1;
 
     /// <summary>
     /// The space above and below separator lines
     /// </summary>
     public int SeparatorSpacing
     {
-        get => separatorSpacing;
-        set
-        {
-            Set(ref separatorSpacing, Math.Max(0, value));
-        }
-    }
+        get;
+        set => Set(ref field, Math.Max(0, value));
+    } = 4;
 
     /// <summary>
     /// Creates a style that looks like a Windows 11 menu in the current theme
@@ -406,37 +294,35 @@ public sealed class PopupStyle
 
     private PopupStyle(PopupStyle source)
     {
-        lock (source.SyncRoot)
+        lock (source._syncRoot)
         {
-            background = source.background;
-            borderBrush = source.borderBrush;
-            borderThickness = source.borderThickness;
-            cornerStyle = source.cornerStyle;
-            padding = source.padding;
-            shadow = source.shadow;
-            showAnimation = source.showAnimation;
-            hideAnimation = source.hideAnimation;
-            flowDirection = source.flowDirection;
-            textInfo = source.textInfo;
-            itemBackground = source.itemBackground;
-            itemForeground = source.itemForeground;
-            itemBackgroundHover = source.itemBackgroundHover;
-            itemForegroundHover = source.itemForegroundHover;
-            itemBackgroundDisabled = source.itemBackgroundDisabled;
-            itemForegroundDisabled = source.itemForegroundDisabled;
-            itemSecondaryForeground = source.itemSecondaryForeground;
-            itemCornerRadius = source.itemCornerRadius;
-            itemHorizontalPadding = source.itemHorizontalPadding;
-            itemVerticalPadding = source.itemVerticalPadding;
-            iconSize = source.iconSize;
-            columnSpacing = source.columnSpacing;
-            separatorBrush = source.separatorBrush;
-            separatorThickness = source.separatorThickness;
-            separatorSpacing = source.separatorSpacing;
+            Background = source.Background;
+            BorderBrush = source.BorderBrush;
+            BorderThickness = source.BorderThickness;
+            CornerStyle = source.CornerStyle;
+            Padding = source.Padding;
+            Shadow = source.Shadow;
+            ShowAnimation = source.ShowAnimation;
+            HideAnimation = source.HideAnimation;
+            FlowDirection = source.FlowDirection;
+            TextInfo = source.TextInfo;
+            ItemBackground = source.ItemBackground;
+            ItemForeground = source.ItemForeground;
+            ItemBackgroundHover = source.ItemBackgroundHover;
+            ItemForegroundHover = source.ItemForegroundHover;
+            ItemBackgroundDisabled = source.ItemBackgroundDisabled;
+            ItemForegroundDisabled = source.ItemForegroundDisabled;
+            ItemSecondaryForeground = source.ItemSecondaryForeground;
+            ItemCornerRadius = source.ItemCornerRadius;
+            ItemHorizontalPadding = source.ItemHorizontalPadding;
+            ItemVerticalPadding = source.ItemVerticalPadding;
+            IconSize = source.IconSize;
+            ColumnSpacing = source.ColumnSpacing;
+            SeparatorBrush = source.SeparatorBrush;
+            SeparatorThickness = source.SeparatorThickness;
+            SeparatorSpacing = source.SeparatorSpacing;
         }
     }
-
-    private Lock SyncRoot { get; } = new Lock();
 
     /// <summary>
     /// Applies the colors, shadow and text style of Windows 11 menus in <paramref name="theme"/>
@@ -492,16 +378,37 @@ public sealed class PopupStyle
 
     private void Adapt(SystemAppearance appearance)
     {
-        Batch(() =>
+        BeginBatch();
+
+        try
         {
             ApplyTheme(appearance.Theme, appearance);
             adaptation?.Invoke(this, appearance.Theme);
-        });
+        }
+        finally
+        {
+            EndBatch();
+        }
     }
 
+    [MemberNotNull(
+        nameof(Background),
+        nameof(BorderBrush),
+        nameof(Shadow),
+        nameof(TextInfo),
+        nameof(ItemBackground),
+        nameof(ItemForeground),
+        nameof(ItemBackgroundHover),
+        nameof(ItemForegroundHover),
+        nameof(ItemBackgroundDisabled),
+        nameof(ItemForegroundDisabled),
+        nameof(ItemSecondaryForeground),
+        nameof(SeparatorBrush))]
     private void ApplyTheme(SystemTheme theme, SystemAppearance appearance)
     {
-        Batch(() =>
+        BeginBatch();
+
+        try
         {
             TextInfo = CreateTextInfo(appearance);
 
@@ -549,7 +456,11 @@ public sealed class PopupStyle
                     Shadow = new PopupShadow(new Rgba(0, 0, 0, 60), 16f, new PosF(0f, 4f));
                     break;
             }
-        });
+        }
+        finally
+        {
+            EndBatch();
+        }
     }
 
     private static TextInfo CreateTextInfo(SystemAppearance appearance) => TextInfo.Default with
@@ -559,37 +470,33 @@ public sealed class PopupStyle
         Weight = new FontWeight(appearance.MenuFontWeight)
     };
 
-    private void Batch(Action action)
+    private void BeginBatch()
     {
-        lock (SyncRoot)
+        lock (_syncRoot)
         {
             batchDepth++;
         }
-
-        try
-        {
-            action();
-        }
-        finally
-        {
-            bool raise;
-            lock (SyncRoot)
-            {
-                batchDepth--;
-                raise = batchDepth == 0 && changedInBatch;
-                if (raise) changedInBatch = false;
-            }
-
-            if (raise) Changed?.Invoke();
-        }
     }
 
-    private void Set<T>(ref T field, T value)
+    private void EndBatch()
     {
-        lock (SyncRoot)
+        bool raise;
+        lock (_syncRoot)
         {
-            if (EqualityComparer<T>.Default.Equals(field, value)) return;
-            field = value;
+            batchDepth--;
+            raise = batchDepth == 0 && changedInBatch;
+            if (raise) changedInBatch = false;
+        }
+
+        if (raise) Changed?.Invoke();
+    }
+
+    private void Set<T>(ref T storage, T value)
+    {
+        lock (_syncRoot)
+        {
+            if (EqualityComparer<T>.Default.Equals(storage, value)) return;
+            storage = value;
 
             if (batchDepth > 0)
             {

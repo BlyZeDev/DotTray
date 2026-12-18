@@ -7,15 +7,8 @@ using DotTray.Direct.Primitives;
 /// <summary>
 /// A radial gradient
 /// </summary>
-public sealed class RadialGradientBrush : IDirectBrush
+public sealed class RadialGradientBrush : GradientBrush
 {
-    private readonly GradientStop[] _stops;
-
-    /// <summary>
-    /// The stops, sorted by <see cref="GradientStop.Offset"/>
-    /// </summary>
-    public IReadOnlyList<GradientStop> Stops => _stops;
-
     /// <summary>
     /// The center, relative to the painted area (0 to 1)
     /// </summary>
@@ -32,11 +25,6 @@ public sealed class RadialGradientBrush : IDirectBrush
     public PosF OriginOffset { get; }
 
     /// <summary>
-    /// How the gradient continues outside of its stops
-    /// </summary>
-    public GradientExtendMode ExtendMode { get; }
-
-    /// <summary>
     /// Creates a radial gradient
     /// </summary>
     /// <param name="stops">The stops, at least one</param>
@@ -45,25 +33,14 @@ public sealed class RadialGradientBrush : IDirectBrush
     /// <param name="originOffset">The offset of the gradient origin from the center</param>
     /// <param name="extendMode">How the gradient continues outside of its stops</param>
     /// <exception cref="ArgumentException"><paramref name="stops"/> is empty</exception>
-    public RadialGradientBrush(IEnumerable<GradientStop> stops, PosF? center = null, PosF? radius = null, PosF? originOffset = null, GradientExtendMode extendMode = GradientExtendMode.Clamp)
+    public RadialGradientBrush(IEnumerable<GradientStop> stops, PosF? center = null, PosF? radius = null, PosF? originOffset = null, GradientExtendMode extendMode = GradientExtendMode.Clamp) : base(stops, extendMode)
     {
-        _stops = Sort(stops);
         Center = center ?? new PosF(0.5f, 0.5f);
         Radius = radius ?? new PosF(0.5f, 0.5f);
         OriginOffset = originOffset ?? new PosF(0f, 0f);
-        ExtendMode = extendMode;
     }
 
-    /// <inheritdoc/>
-    public bool Equals(IDirectBrush? other) => other is RadialGradientBrush gradient
-        && Center.Equals(gradient.Center)
-        && Radius.Equals(gradient.Radius)
-        && OriginOffset.Equals(gradient.OriginOffset)
-        && ExtendMode == gradient.ExtendMode
-        && _stops.SequenceEqual(gradient._stops);
-
-    /// <inheritdoc/>
-    public DirectBrush Create(DirectBrushContext context, RectF bounds)
+    private protected override DirectBrush CreateNativeBrush(DirectBrushContext context, RectF bounds)
     {
         var center = new PointF
         {
@@ -76,12 +53,16 @@ public sealed class RadialGradientBrush : IDirectBrush
             Y = OriginOffset.Y * bounds.Height
         };
 
-        return new DirectBrush(context._surface.CreateRadialGradientBrush(_stops, center, offset, Radius.X * bounds.Width, Radius.Y * bounds.Height, ExtendMode));
+        return new DirectBrush(context._surface.CreateRadialGradientBrush(Stops.AsSpan(), center, offset, Radius.X * bounds.Width, Radius.Y * bounds.Height, ExtendMode));
     }
 
-    private static GradientStop[] Sort(IEnumerable<GradientStop> stops)
-    {
-        var array = stops.OrderBy(static x => x.Offset).ToArray();
-        return array.Length == 0 ? throw new ArgumentException("At least one gradient stop is required", nameof(stops)) : array;
-    }
+    /// <inheritdoc/>
+    public override bool Equals(IDirectBrush? other) => other is RadialGradientBrush gradient
+        && Center.Equals(gradient.Center)
+        && Radius.Equals(gradient.Radius)
+        && OriginOffset.Equals(gradient.OriginOffset)
+        && GradientEquals(gradient);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(Center, Radius, OriginOffset, GradientHashCode());
 }

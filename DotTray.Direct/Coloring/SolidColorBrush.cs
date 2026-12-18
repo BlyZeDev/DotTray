@@ -36,5 +36,11 @@ public sealed class SolidColorBrush : IDirectBrush
     public bool Equals(IDirectBrush? other) => other is SolidColorBrush solid && Color.Equals(solid.Color);
 
     /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is IDirectBrush other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => Color.GetHashCode();
+
+    /// <inheritdoc/>
     public DirectBrush Create(DirectBrushContext context, RectF bounds) => new DirectBrush(context._surface.GetSolidBrush(Color), owned: false);
 }

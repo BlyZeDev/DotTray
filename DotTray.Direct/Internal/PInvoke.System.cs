@@ -27,7 +27,7 @@ internal static partial class PInvoke
     [return: MarshalAs(UnmanagedType.Bool)]
     public static unsafe partial bool SystemParametersInfoForDpi(uint uiAction, uint uiParam, void* pvParam, uint fWinIni, uint dpi);
 
-    [LibraryImport(User32)]
+    [LibraryImport(User32, SetLastError = true)]
     public static partial uint GetSysColor(int nIndex);
 
     [LibraryImport(User32, SetLastError = true)]

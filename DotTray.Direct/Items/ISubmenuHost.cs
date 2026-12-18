@@ -1,4 +1,5 @@
 ﻿namespace DotTray.Direct.Items;
+
 /// <summary>
 /// Implemented by items that open a submenu
 /// </summary>

@@ -1,7 +1,6 @@
-﻿using DotTray.Direct.Coloring;
+﻿namespace DotTray.Direct.Context;
 
-namespace DotTray.Direct.Context;
-
+using DotTray.Direct.Coloring;
 using DotTray.Direct.Internal.Rendering;
 using System.ComponentModel;
 

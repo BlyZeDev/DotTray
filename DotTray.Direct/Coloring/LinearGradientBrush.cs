@@ -4,19 +4,11 @@ using DotTray.Direct.Context;
 using DotTray.Direct.Internal.Models;
 using DotTray.Direct.Primitives;
 
-
 /// <summary>
 /// A linear gradient
 /// </summary>
-public sealed class LinearGradientBrush : IDirectBrush
+public sealed class LinearGradientBrush : GradientBrush
 {
-    private readonly GradientStop[] _stops;
-
-    /// <summary>
-    /// The stops, sorted by <see cref="GradientStop.Offset"/>
-    /// </summary>
-    public IReadOnlyList<GradientStop> Stops => _stops;
-
     /// <summary>
     /// The start point, relative to the painted area (0 to 1)
     /// </summary>
@@ -28,11 +20,6 @@ public sealed class LinearGradientBrush : IDirectBrush
     public PosF End { get; }
 
     /// <summary>
-    /// How the gradient continues outside of its stops
-    /// </summary>
-    public GradientExtendMode ExtendMode { get; }
-
-    /// <summary>
     /// Creates a linear gradient
     /// </summary>
     /// <param name="stops">The stops, at least one</param>
@@ -40,23 +27,13 @@ public sealed class LinearGradientBrush : IDirectBrush
     /// <param name="end">The end point relative to the painted area, the bottom right by default</param>
     /// <param name="extendMode">How the gradient continues outside of its stops</param>
     /// <exception cref="ArgumentException"><paramref name="stops"/> is empty</exception>
-    public LinearGradientBrush(IEnumerable<GradientStop> stops, PosF? start = null, PosF? end = null, GradientExtendMode extendMode = GradientExtendMode.Clamp)
+    public LinearGradientBrush(IEnumerable<GradientStop> stops, PosF? start = null, PosF? end = null, GradientExtendMode extendMode = GradientExtendMode.Clamp) : base(stops, extendMode)
     {
-        _stops = Sort(stops);
         Start = start ?? new PosF(0, 0);
         End = end ?? new PosF(1, 1);
-        ExtendMode = extendMode;
     }
 
-    /// <inheritdoc/>
-    public bool Equals(IDirectBrush? other) => other is LinearGradientBrush gradient
-        && Start.Equals(gradient.Start)
-        && End.Equals(gradient.End)
-        && ExtendMode == gradient.ExtendMode
-        && _stops.SequenceEqual(gradient._stops);
-
-    /// <inheritdoc/>
-    public DirectBrush Create(DirectBrushContext context, RectF bounds)
+    private protected override DirectBrush CreateNativeBrush(DirectBrushContext context, RectF bounds)
     {
         var start = new PointF
         {
@@ -69,8 +46,17 @@ public sealed class LinearGradientBrush : IDirectBrush
             Y = bounds.Y + End.Y * bounds.Height
         };
 
-        return new DirectBrush(context._surface.CreateLinearGradientBrush(_stops, start, end, ExtendMode));
+        return new DirectBrush(context._surface.CreateLinearGradientBrush(Stops.AsSpan(), start, end, ExtendMode));
     }
+
+    /// <inheritdoc/>
+    public override bool Equals(IDirectBrush? other) => other is LinearGradientBrush gradient
+        && Start.Equals(gradient.Start)
+        && End.Equals(gradient.End)
+        && GradientEquals(gradient);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(Start, End, GradientHashCode());
 
     /// <summary>
     /// Creates a gradient in the direction of <paramref name="degrees"/>, like CSS
@@ -124,11 +110,5 @@ public sealed class LinearGradientBrush : IDirectBrush
         };
 
         return new LinearGradientBrush(stops, new PosF(0f, 0f), new PosF(1f, 0f));
-    }
-
-    private static GradientStop[] Sort(IEnumerable<GradientStop> stops)
-    {
-        var array = stops.OrderBy(static x => x.Offset).ToArray();
-        return array.Length == 0 ? throw new ArgumentException("At least one gradient stop is required", nameof(stops)) : array;
     }
 }

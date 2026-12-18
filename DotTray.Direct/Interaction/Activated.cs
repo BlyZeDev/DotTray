@@ -4,12 +4,12 @@ using DotTray.Direct.Internal;
 using System.Text;
 
 /// <summary>
-/// An item was activated with the keyboard
+/// An item was activated, the place for its command
 /// </summary>
 /// <remarks>
-/// The default action is the same as for a left click: opening the submenu of the item, otherwise closing the menu. If the menu closes, this is delivered afterwards, see <see cref="Items.IInteractive.StaysOpenOnActivation"/>
+/// Delivered after the menu closed, or right after <see cref="Activating"/> if that was handled to keep the menu open. Not delivered if the activation opened the submenu of the item
 /// </remarks>
-public sealed class KeyboardActivated : ItemInteraction
+public sealed class Activated : ItemInteraction
 {
     /// <summary>
     /// How the item was activated

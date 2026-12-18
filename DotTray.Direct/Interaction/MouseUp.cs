@@ -7,7 +7,7 @@ using System.Text;
 /// A mouse button was released on an item
 /// </summary>
 /// <remarks>
-/// The left button activates the item: the default action opens its submenu, otherwise it closes the menu. If the menu closes, this is delivered afterwards, see <see cref="Items.IInteractive.StaysOpenOnActivation"/>
+/// Releasing the left button raises <see cref="Activating"/> afterwards
 /// </remarks>
 public sealed class MouseUp : MouseInteraction
 {

@@ -57,7 +57,6 @@ public sealed class UserFont : Font
     private static FamilyPaths Load(string[] paths)
     {
         if (paths.Length == 0) throw new ArgumentException("At least one font file is required", nameof(paths));
-
         if (!TryProbeUser(paths, out var full, out var family, out var error)) throw error;
 
         return (family, full);

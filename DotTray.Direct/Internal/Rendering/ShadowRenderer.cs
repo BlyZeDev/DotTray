@@ -1,5 +1,7 @@
 ﻿namespace DotTray.Direct.Internal.Rendering;
 
+using DotTray.Direct.Styling;
+
 internal static class ShadowRenderer
 {
     private const float ExtentFactor = 1.5f;

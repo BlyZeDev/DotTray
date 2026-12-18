@@ -10,7 +10,7 @@ using System.Diagnostics.CodeAnalysis;
 /// </summary>
 public abstract class Font : IEquatable<Font>
 {
-    private static readonly Lazy<IDWriteFactory3> Factory = new Lazy<IDWriteFactory3>(() =>
+    private static readonly Lazy<IDWriteFactory3> Factory = new Lazy<IDWriteFactory3>(static () =>
     {
         HR.ThrowIfError(PInvoke.DWriteCreateFactory(0, typeof(IDWriteFactory).GUID, out var factory));
         return (IDWriteFactory3)factory;

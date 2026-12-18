@@ -27,9 +27,9 @@ internal static class PopupPlacement
     {
         int x, y;
 
-        if (exclude is { } icon && (icon.Right <= workArea.Left || icon.Left >= workArea.Right))
+        if (exclude.HasValue && (exclude.Value.Right <= workArea.Left || exclude.Value.Left >= workArea.Right))
         {
-            x = icon.Left >= workArea.Right ? icon.Left - width : icon.Right;
+            x = exclude.Value.Left >= workArea.Right ? exclude.Value.Left - width : exclude.Value.Right;
             y = anchor.Y - height;
             if (y < workArea.Top) y = anchor.Y;
 
