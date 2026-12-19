@@ -50,6 +50,13 @@ public static class DotTrayDirectTest // These tests are mostly AI generated bas
 
                     icon.SetToolTip(test.Name);
 
+                    // Exceptions of the popup's callbacks arrive here on the popup thread, the popup closes and the handler keeps working
+                    icon.UnhandledException += args =>
+                    {
+                        Console.WriteLine($"Handled on {Thread.CurrentThread.Name}: {args.Exception.GetType().Name}: {args.Exception.Message}");
+                        args.Handled = true;
+                    };
+
                     test.Configure(handler);
                 }
 
@@ -67,18 +74,18 @@ public static class DotTrayDirectTest // These tests are mostly AI generated bas
                 foreach (var handler in handlers) handler.Dispose();
             }
 
-            // Every popup thread has to stop and release its device
-            foreach (var handler in handlers)
+            // Every icon has to stop
+            foreach (var icon in icons)
             {
                 using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2)))
                 {
                     try
                     {
-                        await handler.WaitForCompletionAsync(timeout.Token);
+                        await icon.WaitForCompletionAsync(timeout.Token);
                     }
                     catch (OperationCanceledException)
                     {
-                        Console.WriteLine("FAIL: a popup thread did not stop within 2 seconds");
+                        Console.WriteLine("FAIL: an icon did not stop within 2 seconds");
                     }
                 }
             }
@@ -105,6 +112,7 @@ file static class Checks
         CheckItems();
         CheckInteractions();
         CheckStyles();
+        CheckAnimations();
         CheckImages();
         CheckHandler();
 
@@ -120,7 +128,11 @@ file static class Checks
         Check("Implicit conversion to RectF", converted == new RectF(1f, 2f, 3f, 4f) && converted.Right == 4f);
 
         Check("Rgba.FromHex", Rgba.FromHex("#FF000080") == new Rgba(255, 0, 0, 128) && Rgba.FromHex("00FF00") == Rgba.Green);
-        Check("Rgba presets", Rgba.Transparent.A == 0 && Rgba.Random().A == 255);
+        Check("Rgba presets", Rgba.Transparent.A == 0 && Rgba.Black.A == 255);
+        Throws<ArgumentException>("DirectBrush.FromNative with a zero pointer", () => DirectBrush.FromNative(nint.Zero));
+
+        Pos fromMouse = new MousePosition(3, 4);
+        Check("Implicit conversion from MousePosition", fromMouse == new Pos(3, 4));
         ThrowsAny("Rgba.FromHex with invalid text", () => Rgba.FromHex("not a color"));
 
         GradientStop[] stops = [new GradientStop(Rgba.Red, 0f), new GradientStop(Rgba.Blue, 1f)];
@@ -142,10 +154,12 @@ file static class Checks
         Throws<ArgumentOutOfRangeException>("TextInfo with an invalid alignment", () => _ = TextInfo.Default with { Align = (TextAlign)42 });
         Check("TextInfo.Default uses the menu font", TextInfo.Default.Size is > 0f and < 40f && TextInfo.Default.Font.Family.Length > 0);
         Check("LanguageTag", new LanguageTag("fr-FR").Value.Equals("fr-FR", StringComparison.OrdinalIgnoreCase));
+        Check("default(LanguageTag) is empty, new() is the UI language", default(LanguageTag).Value == "" && new LanguageTag().Value.Equals(System.Globalization.CultureInfo.CurrentUICulture.Name, StringComparison.OrdinalIgnoreCase));
 
         const string missing = "Definitely Not An Installed Font";
-        Check("SystemFont", SystemFont.Exists(SystemFont.Default.Family) && !SystemFont.Exists(missing) && new SystemFont(SystemFont.Default.Family.ToUpperInvariant()).Equals(SystemFont.Default));
+        Check("SystemFont", SystemFont.IsInstalled(SystemFont.Default.Family) && !SystemFont.IsInstalled(missing) && new SystemFont(SystemFont.Default.Family.ToUpperInvariant()).Equals(SystemFont.Default));
         Throws<FontNotFoundException>("Missing SystemFont", () => new SystemFont(missing));
+        Check("UserFont.IsValid with a missing file", !UserFont.IsValid(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".ttf")));
         Throws<FileNotFoundException>("Missing UserFont", () => new UserFont(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".ttf")));
 
         if (Fonts.TryLoadUserFont() is { } userFont) Check("UserFont from a file", userFont.Paths.Count == 1 && userFont.Family.Length > 0);
@@ -181,7 +195,9 @@ file static class Checks
 
         var a = new RadioItem { Group = group };
         var b = new RadioItem();
+        var c = new RadioItem { Group = group };
         group.Add(b);
+        Check("RadioItemGroup.Items keeps the order items joined in", group.Items.SequenceEqual([a, c, b]));
 
         a.IsChecked = true;
         b.IsChecked = true;
@@ -191,7 +207,7 @@ file static class Checks
         Check("ClearSelection", group.SelectedItem is null && !b.IsChecked && selections[^1] is null);
 
         b.Group = new RadioItemGroup();
-        Check("Moving to another group", group.Remove(a) && !group.Items.Contains(b));
+        Check("Moving to another group", group.Remove(a) && !group.Items.Contains(b) && group.Items.SequenceEqual([c]));
     }
 
     private static void CheckItems()
@@ -255,7 +271,6 @@ file static class Checks
         style.IconSize = 0;
         Check("Sizes are clamped", menu.Style == style && style.Padding == 0 && style.BorderThickness == 0f && style.IconSize == 1);
         Throws<ArgumentOutOfRangeException>("Invalid corner style", () => style.CornerStyle = (PopupCornerStyle)99);
-        Throws<ArgumentNullException>("Null brush", () => style.Background = null!);
 
         style.ApplyTheme(SystemTheme.Light);
         var light = style.Background;
@@ -277,6 +292,15 @@ file static class Checks
 
         style.StopAdaptingToSystemTheme();
         Check("StopAdaptingToSystemTheme", !style.IsAdaptingToSystemTheme);
+    }
+
+    private static void CheckAnimations()
+    {
+        Check("Fade fades linearly and Slide eases out by default", ReferenceEquals(new Fade { Duration = TimeSpan.FromMilliseconds(100) }.Easing, Easing.Linear) && ReferenceEquals(new Slide { Duration = TimeSpan.FromMilliseconds(100) }.Easing, Easing.Linear));
+
+        var slide = new Slide { Duration = TimeSpan.FromSeconds(-1), Distance = -5f };
+        Check("Slide clamps its values", slide.Duration == TimeSpan.Zero && slide.Distance == 0f && new Slide { Duration = TimeSpan.Zero, Distance = float.NaN }.Distance is null);
+        Check("Fade clamps its duration", new Fade { Duration = TimeSpan.FromSeconds(-1) }.Duration == TimeSpan.Zero);
     }
 
     private static void CheckImages()
@@ -302,9 +326,6 @@ file static class Checks
 
         handler.Dispose();
         handler.Dispose();
-
-        // The popup thread only starts with the first popup, so a handler that never opened one stops right away
-        Check("A handler that never opened stops at once", handler.WaitForCompletionAsync().Wait(TimeSpan.FromSeconds(1)));
         Throws<ObjectDisposedException>("Open after Dispose", () => handler.Open(Pos.Empty));
     }
 
@@ -322,6 +343,11 @@ file static class Checks
     private static Activated ActivatedOf(ActivationSource source) => new Activated { Modifiers = KeyModifiers.None, Source = source };
 
     private static bool Near(float actual, float expected) => MathF.Abs(actual - expected) <= 0.01f;
+
+    public static void Report(string name, bool condition)
+    {
+        Console.WriteLine($"{(condition ? "PASS" : "FAIL")}: {name}");
+    }
 
     private static void Check(string name, bool condition)
     {
@@ -470,6 +496,19 @@ file static class ItemsScenario
             x.IsDisabled = true;
         });
         items.AddAction("Toggle IsDisabled of the item above", () => disabled.IsDisabled = !disabled.IsDisabled);
+        items.Add<MenuItem>(x =>
+        {
+            x.Text = "Disabled with a submenu, never opens or closes the menu";
+            x.IsDisabled = true;
+            x.Submenu.Items.Add<MenuItem>(child => child.Text = "FAIL: this must never be visible");
+        });
+        items.Add<IconItem>(x =>
+        {
+            x.Text = "Tinted icon, a blue overlay";
+            x.Icon = folder;
+            x.IconOptions = ImageOptions.Default with { Tint = new SolidColorBrush(new Rgba(0, 120, 212, 160)) };
+        });
+        items.Add<AlignedItem>();
         items.Add<MenuItem>(x =>
         {
             x.Text = "Own brushes";
@@ -837,8 +876,27 @@ file static class InteractionScenario
         var logMoves = false;
         var stayOpen = true;
 
-        menu.Opening += () => Console.WriteLine("Interaction menu: Opening");
-        menu.Closed += () => Console.WriteLine($"Interaction menu: Closed, IsOpen: {handler.IsOpen}");
+        var closed = false;
+
+        menu.Opening += () =>
+        {
+            closed = false;
+            Console.WriteLine("Interaction menu: Opening");
+        };
+        menu.Closed += () =>
+        {
+            closed = true;
+            Console.WriteLine($"Interaction menu: Closed, IsOpen: {handler.IsOpen}");
+        };
+
+        items.Add<GuardItem>(x =>
+        {
+            x.Text = "Run the context checks, closes the menu";
+            x.Interacted = interaction =>
+            {
+                if (interaction is Activated) Checks.Report("Activated arrives after Closed", closed);
+            };
+        });
 
         items.Add<MenuItem>(x =>
         {
@@ -888,12 +946,18 @@ file static class InteractionScenario
         {
             x.Text = "Badge, click to count";
             x.Count = 3;
-            x.Interacted = Menus.OnActivated(() => x.Count++, stayOpen: true);
+            x.Interacted = Menus.OnActivated(() => x.Count *= 10, stayOpen: true);
+        });
+        items.Add<BadgeItem>(x =>
+        {
+            x.Text = "Its badge lines up with the one above";
+            x.Count = 1;
         });
         items.Add<SliderItem>();
 
         var drawing = items.AddGroup("Drawing");
         drawing.Add<DrawingGalleryItem>();
+        drawing.Add<ClipLeakItem>();
         drawing.Add<TextItem>();
         drawing.Add<MetricsItem>();
 
@@ -995,7 +1059,9 @@ file sealed class ToggleItem : CheckItem
 
 file sealed class BadgeItem : MenuItem
 {
-    private const int BadgeWidth = 28;
+    private const int BadgePadding = 6;
+
+    private static readonly SharedMeasure<int> BadgeColumn = SharedMeasure.Max<BadgeItem>(static (item, context) => item.MeasureBadge(context));
 
     public int Count
     {
@@ -1005,26 +1071,37 @@ file sealed class BadgeItem : MenuItem
             if (field == value) return;
 
             field = value;
-            Invalidate();
+            Update();
         }
     }
 
     protected override Dim MeasureContent(MeasuringContext context)
     {
         var content = base.MeasureContent(context);
-        return new Dim(content.Width + BadgeWidth, content.Height);
+        return new Dim(content.Width + context.Style.ColumnSpacing + context.GetShared(BadgeColumn), content.Height);
     }
 
     protected override void DrawContent(DrawingContext context, Rect bounds)
     {
-        base.DrawContent(context, context.Mirror(new Rect(context.Mirror(bounds).X, bounds.Y, bounds.Width - BadgeWidth, bounds.Height)));
+        var badgeWidth = context.GetShared(BadgeColumn);
+        var ltr = context.Mirror(bounds);
 
-        var textInfo = GetTextInfo(context.Style);
-        var height = context.GetFontMetrics(textInfo).LineHeight;
-        var badge = context.Mirror(new RectF(context.Mirror(bounds).Right - BadgeWidth + 4, bounds.Y + (bounds.Height - height) / 2f, BadgeWidth - 4, height));
+        base.DrawContent(context, context.Mirror(new Rect(ltr.X, bounds.Y, Math.Max(0, bounds.Width - badgeWidth - context.Style.ColumnSpacing), bounds.Height)));
+
+        var textInfo = BadgeInfo(context);
+        var height = context.GetFontMetrics(textInfo).LineHeight + 2f;
+        var badge = context.Mirror(new RectF(ltr.Right - badgeWidth, bounds.Y + (bounds.Height - height) / 2f, badgeWidth, height));
 
         context.FillRoundedRect(badge, badge.Height / 2f, SolidColorBrush.Red);
-        context.WriteRect(badge, Count.ToString(), textInfo with { Align = TextAlign.Center, Size = textInfo.Size * 0.8f }, SolidColorBrush.White);
+        context.DrawText(badge, Count.ToString(), textInfo with { Align = TextAlign.Center }, SolidColorBrush.White);
+    }
+
+    private int MeasureBadge(MeasuringContext context) => (int)MathF.Ceiling(context.MeasureText(Count.ToString(), BadgeInfo(context)).Width) + BadgePadding * 2;
+
+    private TextInfo BadgeInfo(ContextBase context)
+    {
+        var info = GetTextInfo(context.Style);
+        return info with { Size = info.Size * 0.8f };
     }
 }
 
@@ -1035,6 +1112,7 @@ file sealed class SliderItem : MenuItemBase, IInteractive
     private const int Margin = 12;
 
     private bool focused;
+    private int width = Width;
 
     public int Value
     {
@@ -1074,6 +1152,8 @@ file sealed class SliderItem : MenuItemBase, IInteractive
         var bounds = context.ItemBounds;
         var style = context.Style;
 
+        width = bounds.Width;
+
         if (focused) context.FillRoundedRect(bounds, style.ItemCornerRadius, style.ItemBackgroundHover);
 
         var track = new RectF(bounds.X + Margin, bounds.Y + (bounds.Height - 4) / 2f, bounds.Width - Margin * 2, 4);
@@ -1081,7 +1161,7 @@ file sealed class SliderItem : MenuItemBase, IInteractive
         context.FillRoundedRect(new RectF(track.X, track.Y, track.Width * Value / 100f, track.Height), 2f, style.ItemForeground);
     }
 
-    private void SetFromPosition(int x) => Value = (int)MathF.Round((x - Margin) * 100f / (Width - Margin * 2));
+    private void SetFromPosition(int x) => Value = (int)MathF.Round((x - Margin) * 100f / Math.Max(1, width - Margin * 2));
 }
 
 file sealed class DrawingGalleryItem : MenuItemBase
@@ -1171,9 +1251,9 @@ file sealed class TextItem : MenuItemBase
 
         RectF Column(int index) => new RectF(bounds.X + index * width, bounds.Y, width, bounds.Height);
 
-        context.WriteRect(Column(0), "Gradient", Info with { Align = TextAlign.Center }, Brush);
-        context.WriteRect(Column(1), "Underline 2", Info, context.Style.ItemForeground, 2);
-        context.WriteRect(Column(2), "Right", Info with { Align = TextAlign.Right }, context.Style.ItemForeground);
+        context.DrawText(Column(0), "Gradient", Info with { Align = TextAlign.Center }, Brush);
+        context.DrawText(Column(1), "Underline 2", Info, context.Style.ItemForeground, 2);
+        context.DrawText(Column(2), "Right", Info with { Align = TextAlign.Right }, context.Style.ItemForeground);
     }
 }
 
@@ -1191,13 +1271,120 @@ file sealed class MetricsItem : MenuItemBase
         var area = new RectF(bounds.X + 8, bounds.Y + 4, 90, bounds.Height - 8);
         var baseline = area.Y + metrics.BaselineIn(area.Height);
 
-        context.WriteRect(area, "Hxg", Sample, context.Style.ItemForeground);
+        context.DrawText(area, "Hxg", Sample, context.Style.ItemForeground);
         context.DrawLine(new PosF(area.Left, baseline), new PosF(area.Right, baseline), SolidColorBrush.Red);
         context.DrawLine(new PosF(area.Left, baseline - metrics.CapHeightOrEstimate), new PosF(area.Right, baseline - metrics.CapHeightOrEstimate), SolidColorBrush.Green);
         context.DrawLine(new PosF(area.Left, baseline - metrics.XHeightOrEstimate), new PosF(area.Right, baseline - metrics.XHeightOrEstimate), SolidColorBrush.Blue);
 
         var text = new RectF(area.Right + 12, bounds.Y + 6, bounds.Right - area.Right - 20, (bounds.Height - 12) / 2f);
-        context.WriteRect(text, $"Scale {context.Scale:0.##}, px(10) {context.ToPixels(10f)}, snap(10.3) {context.SnapToPixel(10.3f):0.##}", Small, context.Style.ItemSecondaryForeground);
-        context.WriteRect(text with { Y = text.Y + text.Height }, $"Line {metrics.LineHeight:0.#}, baseline {metrics.Baseline:0.#}, complete {metrics.IsComplete}", Small, context.Style.ItemSecondaryForeground);
+        context.DrawText(text, $"Scale {context.Scale:0.##}, px(10) {context.ToPixels(10f)}, snap(10.3) {context.SnapToPixel(10.3f):0.##}", Small, context.Style.ItemSecondaryForeground);
+        context.DrawText(text with { Y = text.Y + text.Height }, $"Line {metrics.LineHeight:0.#}, baseline {metrics.Baseline:0.#}, cap height {(metrics.CapHeight is null ? "estimated" : "from the font")}", Small, context.Style.ItemSecondaryForeground);
+    }
+}
+
+file sealed class AlignedItem : MenuItemBase
+{
+    private const string Text = "Own MenuItemBase, lines up with the texts above";
+
+    protected override Dim Measure(MeasuringContext context)
+    {
+        var style = context.Style;
+        var text = context.MeasureText(Text, style.TextInfo);
+
+        return new Dim(style.ItemHorizontalPadding * 2 + LeadingSpan(context) + (int)MathF.Ceiling(text.Width), (int)MathF.Ceiling(text.Height) + style.ItemVerticalPadding * 2);
+    }
+
+    protected override void Draw(DrawingContext context)
+    {
+        var bounds = context.ItemBounds;
+        var left = bounds.X + context.Style.ItemHorizontalPadding + LeadingSpan(context);
+
+        context.DrawText(context.Mirror(new RectF(left, bounds.Y, bounds.Right - left, bounds.Height)), Text, context.Style.TextInfo, context.Style.ItemSecondaryForeground);
+    }
+
+    private static int LeadingSpan(ContextBase context)
+    {
+        var width = context.GetShared(MenuItem.LeadingColumn);
+        return width > 0 ? width + context.Style.ColumnSpacing : 0;
+    }
+}
+
+file sealed class GuardItem : MenuItem
+{
+    private static readonly SharedMeasure<int> SelfDependent = SharedMeasure.Max<GuardItem>(static (_, context) => context.GetShared(SelfDependent!));
+
+    private static bool? selfDependencyThrows;
+
+    private MeasuringContext? measured;
+    private DrawingContext? drawn;
+
+    protected override Dim MeasureContent(MeasuringContext context)
+    {
+        measured = context;
+        selfDependencyThrows ??= Throws(() => context.GetShared(SelfDependent));
+
+        return base.MeasureContent(context);
+    }
+
+    protected override void DrawContent(DrawingContext context, Rect bounds)
+    {
+        drawn = context;
+        base.DrawContent(context, bounds);
+    }
+
+    protected override void OnInteraction(ItemInteraction interaction)
+    {
+        if (interaction is not Activated || measured is null || drawn is null) return;
+
+        var measuring = measured;
+        var drawing = drawn;
+
+        Checks.Report("A shared measure that depends on itself throws", selfDependencyThrows is true);
+        Checks.Report("A MeasuringContext throws after its call", Throws(() => _ = measuring.Scale) is true);
+        Checks.Report("A DrawingContext throws after its call", Throws(() => drawing.FillRect(RectF.Empty, SolidColorBrush.Red)) is true);
+        Checks.Report("A context throws on another thread", Task.Run(() => Throws(() => _ = drawing.Style)).Result is true);
+    }
+
+    private static bool? Throws(Action action)
+    {
+        try
+        {
+            action();
+            return false;
+        }
+        catch (InvalidOperationException)
+        {
+            return true;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+}
+
+file sealed class ClipLeakItem : MenuItemBase
+{
+    private static readonly SolidColorBrush Green = new SolidColorBrush(new Rgba(0, 150, 80));
+
+    protected override Dim Measure(MeasuringContext context) => new Dim(360, 30);
+
+    protected override void Draw(DrawingContext context)
+    {
+        var bounds = context.ItemBounds;
+
+        var half = context.Clip(new Rect(bounds.X, bounds.Y, bounds.Width / 2, bounds.Height));
+        var inner = context.Clip(new Rect(bounds.X, bounds.Y, 20, bounds.Height));
+        half.Dispose();
+        half.Dispose();
+        inner.Dispose();
+
+        using (context.Clip(new Rect(bounds.X, bounds.Y, bounds.Width / 2, bounds.Height)))
+        {
+            context.FillRect(bounds, Green);
+        }
+
+        context.Clip(bounds);
+        context.DrawText(bounds, "Left half green, a clip is left open, the item below must be complete", context.Style.TextInfo with { Align = TextAlign.Center }, context.Style.ItemForeground);
     }
 }

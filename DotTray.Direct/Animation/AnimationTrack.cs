@@ -1,5 +1,7 @@
 ﻿namespace DotTray.Direct.Animation;
 
+using DotTray.Direct.Internal.Rendering;
+
 /// <summary>
 /// An animatable value of a popup window, see <see cref="PopupAnimationContext"/>
 /// </summary>

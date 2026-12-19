@@ -39,6 +39,7 @@ internal sealed class PopupWindow : IDisposable
 
     private PopupStyle style = null!;
     private PopupLayout layout = PopupLayout.Empty;
+    private SharedValues shared = null!;
     private Dim windowSize;
     private ScrollState scroll;
     private int scrollHover;
@@ -70,6 +71,11 @@ internal sealed class PopupWindow : IDisposable
     public Rect ScreenBounds { get; private set; }
 
     public bool IsRightToLeft => style.FlowDirection is FlowDirection.RightToLeft;
+
+    /// <summary>
+    /// The icon the popup is open for, see <see cref="PopupSession.Owner"/>
+    /// </summary>
+    public NotifyIcon? Owner => _session.Owner;
 
     public PopupWindow(PopupSession session, PopupWindow? parent, PopupMenu menu, Rect anchorScreenRect, Rect? exclude, bool selectFirstItem)
     {
@@ -157,7 +163,13 @@ internal sealed class PopupWindow : IDisposable
         PInvoke.KillTimer(HWnd, SettleTimerId);
         KillScrollTimer();
 
-        return _surface.IsLost ? TimeSpan.Zero : StartAnimation(PopupAnimationPhase.Close);
+        var duration = _surface.IsLost ? TimeSpan.Zero : StartAnimation(PopupAnimationPhase.Close);
+        if (duration > TimeSpan.Zero) return duration;
+
+        shadowWindow?.Hide();
+        PInvoke.ShowWindow(HWnd, PInvoke.SW_HIDE);
+
+        return TimeSpan.Zero;
     }
 
     public void CloseAfter(TimeSpan delay)
@@ -262,7 +274,7 @@ internal sealed class PopupWindow : IDisposable
 
         Deliver(item, MakeUp(item, state, changed));
 
-        if (changed is MouseButtons.Left) Activate(item, ActivationSource.Mouse, state.Modifiers, false);
+        if (changed is (MouseButtons.Left or MouseButtons.Right) && TryFocus(item, FocusSource.Mouse)) Activate(item, ActivationSource.Mouse, state.Modifiers, false);
     }
 
     public void HandlePointerWheel(Pos screen, MouseButtons buttons, KeyModifiers modifiers, int delta, bool horizontal)
@@ -419,7 +431,7 @@ internal sealed class PopupWindow : IDisposable
             case PInvoke.WM_SYSCHAR: return 0;
 
             case PInvoke.WM_SYSKEYDOWN when (int)wParam == PInvoke.VK_MENU:
-                _session.Dismiss();
+                _session.DismissFromKeyboard();
                 return 0;
 
             case PInvoke.WM_ACTIVATE when (int)(wParam & 0xFFFF) == PInvoke.WA_INACTIVE:
@@ -448,7 +460,17 @@ internal sealed class PopupWindow : IDisposable
         var snapshot = _menu.Items.GetSnapshot();
         SyncItems(snapshot);
 
-        layout = PopupLayout.Measure(snapshot, new MeasuringContext(_surface, style), style.Padding);
+        shared = new SharedValues(snapshot, _surface, style);
+        var measuring = new MeasuringContext(_surface, style, shared);
+        try
+        {
+            layout = PopupLayout.Measure(snapshot, measuring, style.Padding);
+        }
+        finally
+        {
+            measuring.End();
+        }
+
         DropStaleState();
 
         shadow = style.Shadow;
@@ -457,7 +479,7 @@ internal sealed class PopupWindow : IDisposable
         var workArea = PopupPlacement.GetWorkArea(_exclude ?? _anchor);
         UpdateScrollState(PixelGrid.ToDip(workArea.Height, _scale));
 
-        var pixelSize = new Dim(ToPixels(windowSize.Width), Math.Min(ToPixels(windowSize.Height), workArea.Height));
+        var pixelSize = new Dim(Math.Min(ToPixels(windowSize.Width), workArea.Width), Math.Min(ToPixels(windowSize.Height), workArea.Height));
         var position = CalculatePosition(pixelSize, workArea);
 
         var content = new Rect(position.X, position.Y, pixelSize.Width, pixelSize.Height);
@@ -614,7 +636,9 @@ internal sealed class PopupWindow : IDisposable
 
         try
         {
+            var baseline = _surface.ClipDepth;
             _menu.RenderBackground(context, bounds);
+            _surface.PopClipsTo(baseline);
 
             var viewport = Viewport;
 
@@ -850,15 +874,25 @@ internal sealed class PopupWindow : IDisposable
     {
         if (_surface.IsLost) return false;
 
-        var context = new DrawingContext(_surface, windowSize, style)
+        var context = new DrawingContext(_surface, windowSize, style, shared)
         {
-            MnemonicsVisible = _session.MnemonicsVisible,
-            LeadingWidth = layout.LeadingWidth
+            MnemonicsVisible = _session.MnemonicsVisible
         };
 
-        using (_surface.BeginDraw())
+        try
         {
-            DrawWindow(context);
+            using (_surface.BeginDraw())
+            {
+                DrawWindow(context);
+            }
+        }
+        catch (COMException ex) when (_session.Device.TryMarkLost(ex.HResult))
+        {
+            return false;
+        }
+        finally
+        {
+            context.End();
         }
 
         return !_surface.IsLost;
@@ -970,7 +1004,7 @@ internal sealed class PopupWindow : IDisposable
         }
         catch (Exception ex)
         {
-            PopupThread.Fail(ex);
+            PopupThread.Fail(ex, Owner);
         }
     }
 
@@ -982,7 +1016,7 @@ internal sealed class PopupWindow : IDisposable
         }
         catch (Exception ex)
         {
-            PopupThread.Fail(ex);
+            PopupThread.Fail(ex, Owner);
         }
     }
 
@@ -1133,7 +1167,7 @@ internal sealed class PopupWindow : IDisposable
 
     private void Activate(MenuItemBase item, ActivationSource source, KeyModifiers modifiers, bool viaKeyboard)
     {
-        if (item is not IInteractive interactive || item is MenuItem { IsDisabled: true }) return;
+        if (item is not IInteractive interactive) return;
 
         var activating = new Activating
         {
@@ -1293,7 +1327,7 @@ internal sealed class PopupWindow : IDisposable
 
     private Pos ToDipPoint(Pos pixel) => new Pos(PixelGrid.ToDip(pixel.X, _scale), PixelGrid.ToDip(pixel.Y, _scale));
 
-    private static void CleanupItem(MenuItemBase item)
+    private void CleanupItem(MenuItemBase item)
     {
         try
         {
@@ -1301,7 +1335,7 @@ internal sealed class PopupWindow : IDisposable
         }
         catch (Exception ex)
         {
-            PopupThread.Fail(ex);
+            PopupThread.Fail(ex, Owner);
         }
     }
 

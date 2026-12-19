@@ -1,6 +1,5 @@
 ﻿namespace DotTray.Direct.Imaging;
 
-using DotTray.Direct.Coloring;
 using DotTray.Direct.Internal;
 using DotTray.Direct.Primitives;
 using System.Diagnostics.CodeAnalysis;
@@ -25,15 +24,6 @@ public sealed class DirectImage
         Pixels = pixels;
         Dimensions = new Dim(width, height);
     }
-
-    /// <summary>
-    /// Saves the image as <c>.png</c>, <c>.jpg</c>, <c>.jpeg</c> or <c>.bmp</c>, depending on the extension of <paramref name="path"/>
-    /// </summary>
-    /// <param name="path">The path of the file</param>
-    /// <param name="background">The color behind transparent pixels for formats without transparency, or <see langword="null"/> for <see cref="Rgba.White"/></param>
-    /// <exception cref="ArgumentException">The extension is not supported</exception>
-    /// <exception cref="InvalidDataException"></exception>
-    public void SaveToFile(string path, Rgba? background = null) => Wic.Save(path, Pixels, Dimensions.Width, Dimensions.Height, background);
 
     /// <summary>
     /// Loads an image from a file

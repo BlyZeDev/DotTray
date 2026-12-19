@@ -46,7 +46,7 @@ public sealed class LinearGradientBrush : GradientBrush
             Y = bounds.Y + End.Y * bounds.Height
         };
 
-        return new DirectBrush(context._surface.CreateLinearGradientBrush(Stops.AsSpan(), start, end, ExtendMode));
+        return new DirectBrush(context.Surface.CreateLinearGradientBrush(Stops.AsSpan(), start, end, ExtendMode));
     }
 
     /// <inheritdoc/>

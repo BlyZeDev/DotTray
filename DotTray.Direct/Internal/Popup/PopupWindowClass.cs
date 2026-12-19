@@ -120,14 +120,15 @@ internal static unsafe class PopupWindowClass
         var state = PInvoke.GetWindowLongPtr(hWnd, PInvoke.GWLP_USERDATA);
         if (state == nint.Zero) return PInvoke.DefWindowProc(hWnd, msg, wParam, lParam);
 
+        var window = (PopupWindow)GCHandle.FromIntPtr(state).Target!;
+
         try
         {
-            var window = (PopupWindow)GCHandle.FromIntPtr(state).Target!;
             return window.HandleMessage(hWnd, msg, wParam, lParam);
         }
         catch (Exception ex)
         {
-            PopupThread.Fail(ex);
+            PopupThread.Fail(ex, window.Owner);
             return 0;
         }
     }

@@ -9,7 +9,7 @@ using DotTray.Direct.Primitives;
 /// <remarks>
 /// One handler can be shared by several icons, only one popup is open at a time.<br/>
 /// Popups run on a background thread owned by the handler, which starts with the first popup. The rendering device is released when no popup was open for a while.<br/>
-/// All callbacks of menus and items, like <see cref="Items.MenuItem.Interacted"/> or <see cref="PopupMenu.Opening"/>, run on that thread. If one throws, the thread stops and the exception is thrown by <see cref="WaitForCompletion(CancellationToken)"/> or <see cref="WaitForCompletionAsync(CancellationToken)"/>, or ends the process if nothing waits
+/// All callbacks of menus and items, like <see cref="Items.MenuItem.Interacted"/> or <see cref="PopupMenu.Opening"/>, run on that thread. If one throws, the popup closes and <see cref="NotifyIcon.UnhandledException"/> of the icon the popup is open for is raised on that thread. If it isn't handled, or the popup has no icon, the handler stops and the exception ends the process
 /// </remarks>
 public class DirectPopupMenuHandler : PopupMenuHandler, IDisposable
 {
@@ -69,14 +69,16 @@ public class DirectPopupMenuHandler : PopupMenuHandler, IDisposable
     /// </summary>
     /// <remarks>
     /// Can be called from any thread and returns right away.<br/>
-    /// Like every native menu the popup needs permission from Windows to take the focus, which it gets when the call follows user input like a click or a hotkey. Without it no popup is shown, because it couldn't be dismissed
+    /// Like every native menu the popup needs permission from Windows to take the focus, which it gets when the call follows user input like a click or a hotkey. Without it no popup is shown, because it couldn't be dismissed.<br/>
+    /// Exceptions of the popup's callbacks are raised by <see cref="NotifyIcon.UnhandledException"/> of <paramref name="owner"/>. Without an owner they end the process
     /// </remarks>
     /// <param name="anchor">The screen position, in pixels</param>
+    /// <param name="owner">The icon that gets the exceptions of the popup's callbacks, or <see langword="null"/> for none</param>
     /// <exception cref="ObjectDisposedException"></exception>
-    public void Open(Pos anchor)
+    public void Open(Pos anchor, NotifyIcon? owner = null)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed), this);
-        _thread.Open(anchor, null, nint.Zero);
+        _thread.Open(anchor, null, owner, fromIcon: false);
     }
 
     /// <summary>
@@ -87,42 +89,16 @@ public class DirectPopupMenuHandler : PopupMenuHandler, IDisposable
     /// </remarks>
     public void Close() => _thread.Close();
 
-    /// <summary>
-    /// Waits until the handler is disposed and its thread has released everything
-    /// </summary>
-    /// <remarks>
-    /// Throws the exception of a callback that stopped the thread
-    /// </remarks>
-    /// <param name="cancellationToken">Stops waiting</param>
-    /// <exception cref="OperationCanceledException"></exception>
-    public Task WaitForCompletionAsync(CancellationToken cancellationToken = default) => _thread.WaitForCompletionAsync(cancellationToken);
-
-    /// <summary>
-    /// Blocks until the handler is disposed and its thread has released everything
-    /// </summary>
-    /// <remarks>
-    /// Throws the exception of a callback that stopped the thread
-    /// </remarks>
-    /// <param name="cancellationToken">Stops waiting</param>
-    /// <exception cref="OperationCanceledException"></exception>
-    /// <exception cref="InvalidOperationException">Called on the popup thread</exception>
-    public void WaitForCompletion(CancellationToken cancellationToken = default)
-    {
-        if (_thread.IsCurrentThread) throw new InvalidOperationException("Can't wait for the handler on its own popup thread");
-
-        _thread.WaitForCompletionAsync(cancellationToken).GetAwaiter().GetResult();
-    }
-
     /// <inheritdoc/>
     /// <remarks>
-    /// Opens the menu at the cursor, next to the icon so it never covers it. When the popup closes, the foreground goes back to the icon like with native menus, so Windows also closes the hidden icons flyout
+    /// Opens the menu at the cursor, next to the icon so it never covers it. When the popup closes, the foreground goes back to the icon like with native menus, so Windows also closes the hidden icons flyout. Closing it with Escape or Alt gives the keyboard focus back to the icon
     /// </remarks>
     protected override void Show(NotifyIcon owner, MousePosition mousePosition)
     {
         if (Volatile.Read(ref disposed)) return;
 
         Rect? exclude = owner.TryGetBounds(out var bounds) ? new Rect(bounds.Left, bounds.Top, bounds.Width, bounds.Height) : null;
-        _thread.Open(new Pos(mousePosition.X, mousePosition.Y), exclude, owner.NativeWindowHandle);
+        _thread.Open(mousePosition, exclude, owner, fromIcon: true);
     }
 
     /// <inheritdoc/>
@@ -135,7 +111,7 @@ public class DirectPopupMenuHandler : PopupMenuHandler, IDisposable
     /// Closes the open popup and stops the popup thread, which releases the rendering device in the background
     /// </summary>
     /// <remarks>
-    /// Never waits, so it can be called from any thread, also from callbacks. Use <see cref="WaitForCompletionAsync(CancellationToken)"/> to wait until everything is released
+    /// Never waits, so it can be called from any thread, also from callbacks
     /// </remarks>
     public void Dispose()
     {
@@ -155,4 +131,6 @@ public class DirectPopupMenuHandler : PopupMenuHandler, IDisposable
     }
 
     internal void ForceUpdate() => _thread.ForceUpdate();
+
+    internal static bool TryReportException(NotifyIcon? owner, Exception exception) => owner is not null && TryHandleException(owner, exception);
 }

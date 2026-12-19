@@ -67,7 +67,7 @@ public class CheckItem : MenuItem
     /// <remarks>
     /// The leading column is <see cref="Styling.PopupStyle.IconSize"/> wide
     /// </remarks>
-    internal protected override int MeasureLeadingColumn(MeasuringContext context) => context.Style.IconSize;
+    protected override int MeasureLeadingColumn(MeasuringContext context) => context.Style.IconSize;
 
     /// <inheritdoc/>
     protected override void DrawLeadingColumn(DrawingContext context, Rect bounds)

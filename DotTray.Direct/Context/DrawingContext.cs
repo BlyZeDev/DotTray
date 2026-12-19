@@ -3,6 +3,7 @@
 using DotTray.Direct.Coloring;
 using DotTray.Direct.Imaging;
 using DotTray.Direct.Internal.Models;
+using DotTray.Direct.Internal.Popup;
 using DotTray.Direct.Internal.Rendering;
 using DotTray.Direct.Primitives;
 using DotTray.Direct.Styling;
@@ -19,12 +20,27 @@ public sealed class DrawingContext : ContextBase
     /// <summary>
     /// The size of the window
     /// </summary>
-    public Dim WindowSize { get; }
+    public Dim WindowSize
+    {
+        get
+        {
+            ThrowIfUnavailable();
+            return field;
+        }
+    }
 
     /// <summary>
     /// The bounds of the item that is drawn, in window coordinates
     /// </summary>
-    public Rect ItemBounds { get; internal set; }
+    public Rect ItemBounds
+    {
+        get
+        {
+            ThrowIfUnavailable();
+            return field;
+        }
+        internal set;
+    }
 
     /// <summary>
     /// Whether items show their access keys
@@ -32,11 +48,19 @@ public sealed class DrawingContext : ContextBase
     /// <remarks>
     /// <see langword="true"/> once the keyboard is used in the menu, or always if Windows is set to always show keyboard cues
     /// </remarks>
-    public bool MnemonicsVisible { get; internal set; }
-
-    internal DrawingContext(DirectSurface surface, Dim windowSize, PopupStyle style) : base(surface, style)
+    public bool MnemonicsVisible
     {
-        _brushContext = new DirectBrushContext(_surface);
+        get
+        {
+            ThrowIfUnavailable();
+            return field;
+        }
+        internal set;
+    }
+
+    internal DrawingContext(DirectSurface surface, Dim windowSize, PopupStyle style, SharedValues shared) : base(surface, style, shared)
+    {
+        _brushContext = new DirectBrushContext(this, _surface);
         WindowSize = windowSize;
     }
 
@@ -72,8 +96,8 @@ public sealed class DrawingContext : ContextBase
     /// <returns>The scope to dispose</returns>
     public ClipScope Clip(Rect bounds)
     {
-        _surface.PushClip(bounds);
-        return new ClipScope(_surface);
+        ThrowIfUnavailable();
+        return new ClipScope(this, _surface, _surface.PushClip(bounds));
     }
 
     /// <summary>
@@ -84,6 +108,8 @@ public sealed class DrawingContext : ContextBase
     /// <param name="brush">The brush</param>
     public void FillRect<TBrush>(RectF bounds, TBrush brush) where TBrush : IDirectBrush
     {
+        ThrowIfUnavailable();
+
         bounds = _surface.SnapToPixels(bounds);
 
         using (var scope = brush.Create(_brushContext, bounds))
@@ -101,6 +127,8 @@ public sealed class DrawingContext : ContextBase
     /// <param name="thickness">The stroke thickness, in DIPs</param>
     public void DrawRect<TBrush>(RectF bounds, TBrush brush, float thickness = 1f) where TBrush : IDirectBrush
     {
+        ThrowIfUnavailable();
+
         bounds = _surface.SnapToPixels(bounds);
 
         using (var scope = brush.Create(_brushContext, bounds))
@@ -118,6 +146,8 @@ public sealed class DrawingContext : ContextBase
     /// <param name="brush">The brush</param>
     public void FillRoundedRect<TBrush>(RectF bounds, float radius, TBrush brush) where TBrush : IDirectBrush
     {
+        ThrowIfUnavailable();
+
         bounds = _surface.SnapToPixels(bounds);
 
         using (var scope = brush.Create(_brushContext, bounds))
@@ -136,6 +166,8 @@ public sealed class DrawingContext : ContextBase
     /// <param name="thickness">The stroke thickness, in DIPs</param>
     public void DrawRoundedRect<TBrush>(RectF bounds, float radius, TBrush brush, float thickness = 1f) where TBrush : IDirectBrush
     {
+        ThrowIfUnavailable();
+
         bounds = _surface.SnapToPixels(bounds);
 
         using (var scope = brush.Create(_brushContext, bounds))
@@ -152,6 +184,8 @@ public sealed class DrawingContext : ContextBase
     /// <param name="brush">The brush</param>
     public void FillEllipse<TBrush>(RectF bounds, TBrush brush) where TBrush : IDirectBrush
     {
+        ThrowIfUnavailable();
+
         using (var scope = brush.Create(_brushContext, bounds))
         {
             _surface.FillEllipse(bounds, scope.Native);
@@ -167,6 +201,8 @@ public sealed class DrawingContext : ContextBase
     /// <param name="thickness">The stroke thickness, in DIPs</param>
     public void DrawEllipse<TBrush>(RectF bounds, TBrush brush, float thickness = 1f) where TBrush : IDirectBrush
     {
+        ThrowIfUnavailable();
+
         using (var scope = brush.Create(_brushContext, bounds))
         {
             _surface.DrawEllipse(bounds, scope.Native, thickness);
@@ -183,6 +219,8 @@ public sealed class DrawingContext : ContextBase
     /// <param name="thickness">The stroke thickness, in DIPs</param>
     public void DrawLine<TBrush>(PosF start, PosF end, TBrush brush, float thickness = 1f) where TBrush : IDirectBrush
     {
+        ThrowIfUnavailable();
+
         var bounds = BoundsOf(start, end, thickness);
 
         using (var scope = brush.Create(_brushContext, bounds))
@@ -200,6 +238,8 @@ public sealed class DrawingContext : ContextBase
     /// <param name="thickness">The stroke thickness, in DIPs</param>
     public void DrawPolyline<TBrush>(ReadOnlySpan<PosF> points, TBrush brush, float thickness = 1f) where TBrush : IDirectBrush
     {
+        ThrowIfUnavailable();
+
         if (points.Length < 2) return;
 
         float minX = points[0].X, minY = points[0].Y, maxX = minX, maxY = minY;
@@ -237,6 +277,8 @@ public sealed class DrawingContext : ContextBase
     /// <param name="thickness">The stroke thickness, or 0 to derive it from the size</param>
     public void DrawCheckmark<TBrush>(RectF bounds, TBrush brush, float thickness = 0f) where TBrush : IDirectBrush
     {
+        ThrowIfUnavailable();
+
         bounds = SnapToPixels(bounds);
 
         var limit = Math.Max(1f, Math.Min(bounds.Height, bounds.Width * 0.75f) / 4.5f);
@@ -275,6 +317,8 @@ public sealed class DrawingContext : ContextBase
     /// <param name="thickness">The stroke thickness, or 0 to derive it from the size</param>
     public void DrawChevron<TBrush>(RectF bounds, TBrush brush, Direction direction = Direction.Right, float thickness = 0f) where TBrush : IDirectBrush
     {
+        ThrowIfUnavailable();
+
         var span = direction is Direction.Left or Direction.Right ? bounds.Height : bounds.Width;
         var stroke = thickness > 0f ? thickness : Math.Max(1f, span / 10f);
         var half = stroke / 2f;
@@ -316,7 +360,11 @@ public sealed class DrawingContext : ContextBase
     /// <param name="image">The image</param>
     /// <param name="bounds">The bounds of the image</param>
     /// <param name="options">The options, or <see langword="null"/> for <see cref="ImageOptions.Default"/></param>
-    public void DrawImage(DirectImage image, RectF bounds, ImageOptions? options = null) => _surface.DrawImage(image, bounds, options ?? ImageOptions.Default, _brushContext);
+    public void DrawImage(DirectImage image, RectF bounds, ImageOptions? options = null)
+    {
+        ThrowIfUnavailable();
+        _surface.DrawImage(image, bounds, options ?? ImageOptions.Default, _brushContext);
+    }
 
     /// <summary>
     /// Writes <paramref name="text"/> into <see cref="ItemBounds"/>
@@ -325,23 +373,10 @@ public sealed class DrawingContext : ContextBase
     /// <param name="text">The text</param>
     /// <param name="textInfo">The text style</param>
     /// <param name="brush">The brush</param>
-    public void Write<TBrush>(string text, TextInfo textInfo, TBrush brush) where TBrush : IDirectBrush => WriteRect(ItemBounds, text, textInfo, brush);
+    public void DrawText<TBrush>(string text, TextInfo textInfo, TBrush brush) where TBrush : IDirectBrush => DrawText(ItemBounds, text, textInfo, brush);
 
     /// <summary>
     /// Writes <paramref name="text"/> into <paramref name="bounds"/>
-    /// </summary>
-    /// <remarks>
-    /// The text is centered vertically and clipped to <paramref name="bounds"/>
-    /// </remarks>
-    /// <typeparam name="TBrush">The brush type</typeparam>
-    /// <param name="bounds">The bounds of the text</param>
-    /// <param name="text">The text</param>
-    /// <param name="textInfo">The text style</param>
-    /// <param name="brush">The brush</param>
-    public void WriteRect<TBrush>(RectF bounds, string text, TextInfo textInfo, TBrush brush) where TBrush : IDirectBrush => _surface.DrawText(text, textInfo, bounds, brush, _brushContext, null, IsRightToLeft);
-
-    /// <summary>
-    /// Writes <paramref name="text"/> into <paramref name="bounds"/> and underlines one character
     /// </summary>
     /// <typeparam name="TBrush">The brush type</typeparam>
     /// <param name="bounds">The bounds of the text</param>
@@ -349,7 +384,11 @@ public sealed class DrawingContext : ContextBase
     /// <param name="textInfo">The text style</param>
     /// <param name="brush">The brush</param>
     /// <param name="underlineIndex">The index of the underlined character, or <see langword="null"/> for none</param>
-    public void WriteRect<TBrush>(RectF bounds, string text, TextInfo textInfo, TBrush brush, int? underlineIndex) where TBrush : IDirectBrush => _surface.DrawText(text, textInfo, bounds, brush, _brushContext, underlineIndex, IsRightToLeft);
+    public void DrawText<TBrush>(RectF bounds, string text, TextInfo textInfo, TBrush brush, int? underlineIndex = null) where TBrush : IDirectBrush
+    {
+        ThrowIfUnavailable();
+        _surface.DrawText(text, textInfo, bounds, brush, _brushContext, underlineIndex, IsRightToLeft);
+    }
 
     private static RectF BoundsOf(PosF start, PosF end, float thickness)
     {

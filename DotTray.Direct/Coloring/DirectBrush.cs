@@ -3,6 +3,7 @@
 using DotTray.Direct.Internal.COM;
 using DotTray.Direct.Internal.Rendering;
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 
 /// <summary>
@@ -57,5 +58,33 @@ public sealed class DirectBrush : IDisposable
         disposed = true;
 
         if (_owned) Com.Release(_brush);
+    }
+
+    /// <summary>
+    /// Creates a brush from a native <c>ID2D1Brush*</c>, eg. one created with own interop on <see cref="Context.DirectBrushContext.NativeContext"/>
+    /// </summary>
+    /// <remarks>
+    /// Takes over one reference of <paramref name="nativeBrush"/>, which is released when the brush is disposed. The native brush has to be created on the device context of the <see cref="Context.DirectBrushContext"/> it is drawn with
+    /// </remarks>
+    /// <param name="nativeBrush">The native brush</param>
+    /// <returns>The brush</returns>
+    /// <exception cref="ArgumentException"><paramref name="nativeBrush"/> is zero or not an <c>ID2D1Brush</c></exception>
+    [EditorBrowsable(EditorBrowsableState.Advanced)]
+    public static unsafe DirectBrush FromNative(nint nativeBrush)
+    {
+        if (nativeBrush == nint.Zero) throw new ArgumentException("The pointer must not be zero", nameof(nativeBrush));
+
+        ID2D1Brush brush;
+        try
+        {
+            brush = UniqueComInterfaceMarshaller<ID2D1Brush>.ConvertToManaged((void*)nativeBrush)!;
+        }
+        catch (InvalidCastException ex)
+        {
+            throw new ArgumentException("The pointer is not an ID2D1Brush", nameof(nativeBrush), ex);
+        }
+
+        Marshal.Release(nativeBrush);
+        return new DirectBrush(brush);
     }
 }

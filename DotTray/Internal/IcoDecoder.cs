@@ -2,6 +2,7 @@
 
 using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -10,18 +11,33 @@ internal static class IcoDecoder
 {
     private const int HeaderSize = 6;
     private const int EntrySize = 16;
-    private const int FallbackSize = 16;
 
-    public static int SmallIconSize => GetIconSize(PInvoke.SM_CXSMICON, 16);
-
-    public static int LargeIconSize => GetIconSize(PInvoke.SM_CXICON, 32);
-
-    public static void Validate(ReadOnlySpan<byte> data) => _ = SelectImage(data, FallbackSize);
-
-    public static unsafe nint CreateHandle(ReadOnlySpan<byte> data, int size)
+    /// <summary>
+    /// Decodes every image of the .ico file, because any of them can be picked later when the scaling changes
+    /// </summary>
+    public static void Validate(ReadOnlySpan<byte> data)
     {
-        var image = SelectImage(data, size);
+        foreach (var entry in ReadEntries(data))
+        {
+            var handle = CreateIcon(data.Slice(entry.Offset, entry.Length), entry.Size);
+            PInvoke.DestroyIcon(handle);
+        }
+    }
 
+    public static nint CreateHandle(ReadOnlySpan<byte> data, int size)
+    {
+        var best = default(Entry);
+
+        foreach (var entry in ReadEntries(data))
+        {
+            if (best.Length == 0 || IsBetter(entry, best, size)) best = entry;
+        }
+
+        return CreateIcon(data.Slice(best.Offset, best.Length), size);
+    }
+
+    private static unsafe nint CreateIcon(ReadOnlySpan<byte> image, int size)
+    {
         nint handle;
         fixed (byte* pointer = image)
         {
@@ -33,7 +49,7 @@ internal static class IcoDecoder
             : throw new InvalidDataException("Windows could not create an icon from the image data", new Win32Exception(Marshal.GetLastPInvokeError()));
     }
 
-    private static ReadOnlySpan<byte> SelectImage(ReadOnlySpan<byte> data, int desiredSize)
+    private static List<Entry> ReadEntries(ReadOnlySpan<byte> data)
     {
         if (data.Length < HeaderSize || BinaryPrimitives.ReadUInt16LittleEndian(data) != 0 || BinaryPrimitives.ReadUInt16LittleEndian(data[2..]) != 1)
         {
@@ -43,10 +59,7 @@ internal static class IcoDecoder
         var count = (int)BinaryPrimitives.ReadUInt16LittleEndian(data[4..]);
         if (count == 0 || data.Length < HeaderSize + count * EntrySize) throw new InvalidDataException("The .ico file contains no images or is truncated");
 
-        var bestOffset = -1;
-        var bestLength = 0;
-        var bestSize = 0;
-        var bestDepth = 0;
+        var entries = new List<Entry>(count);
 
         for (var i = 0; i < count; i++)
         {
@@ -61,31 +74,21 @@ internal static class IcoDecoder
 
             if (length == 0 || offset >= (uint)data.Length || length > (uint)data.Length - offset) continue;
 
-            if (bestOffset < 0 || IsBetter(size, depth, bestSize, bestDepth, desiredSize))
-            {
-                bestOffset = (int)offset;
-                bestLength = (int)length;
-                bestSize = size;
-                bestDepth = depth;
-            }
+            entries.Add(new Entry((int)offset, (int)length, size, depth));
         }
 
-        return bestOffset < 0 ? throw new InvalidDataException("The .ico file contains no valid image") : data.Slice(bestOffset, bestLength);
+        return entries.Count > 0 ? entries : throw new InvalidDataException("The .ico file contains no valid image");
     }
 
-    private static bool IsBetter(int size, int depth, int bestSize, int bestDepth, int desiredSize)
+    private static bool IsBetter(Entry candidate, Entry best, int desiredSize)
     {
-        if (size == bestSize) return depth > bestDepth;
+        if (candidate.Size == best.Size) return candidate.Depth > best.Depth;
 
-        var fits = size >= desiredSize;
-        if (fits != (bestSize >= desiredSize)) return fits;
+        var fits = candidate.Size >= desiredSize;
+        if (fits != (best.Size >= desiredSize)) return fits;
 
-        return fits ? size < bestSize : size > bestSize;
+        return fits ? candidate.Size < best.Size : candidate.Size > best.Size;
     }
 
-    private static int GetIconSize(int metric, int fallback)
-    {
-        var size = PInvoke.GetSystemMetricsForDpi(metric, PInvoke.GetDpiForSystem());
-        return size > 0 ? size : fallback;
-    }
+    private readonly record struct Entry(int Offset, int Length, int Size, int Depth);
 }

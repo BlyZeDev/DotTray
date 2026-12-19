@@ -35,4 +35,10 @@ public readonly record struct Pos
         X = x;
         Y = y;
     }
+
+    /// <summary>
+    /// Converts a <see cref="MousePosition"/>
+    /// </summary>
+    /// <param name="pos">The position to convert</param>
+    public static implicit operator Pos(MousePosition pos) => new Pos(pos.X, pos.Y);
 }

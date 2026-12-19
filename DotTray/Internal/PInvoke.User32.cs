@@ -103,14 +103,36 @@ internal static partial class PInvoke
     [LibraryImport(User32, SetLastError = true)]
     public static partial nint GetForegroundWindow();
 
+    public static nint SetWindowLongPtr(nint hWnd, int nIndex, nint dwNewLong)
+        => nint.Size == 8 ? SetWindowLongPtr64(hWnd, nIndex, dwNewLong) : SetWindowLong32(hWnd, nIndex, (int)dwNewLong);
+
+    public static nint GetWindowLongPtr(nint hWnd, int nIndex)
+        => nint.Size == 8 ? GetWindowLongPtr64(hWnd, nIndex) : GetWindowLong32(hWnd, nIndex);
+
     [LibraryImport(User32, EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
-    public static partial nint SetWindowLongPtr(nint hWnd, int nIndex, nint dwNewLong);
+    private static partial nint SetWindowLongPtr64(nint hWnd, int nIndex, nint dwNewLong);
+
+    [LibraryImport(User32, EntryPoint = "SetWindowLongW", SetLastError = true)]
+    private static partial int SetWindowLong32(nint hWnd, int nIndex, int dwNewLong);
 
     [LibraryImport(User32, EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
-    public static partial nint GetWindowLongPtr(nint hWnd, int nIndex);
+    private static partial nint GetWindowLongPtr64(nint hWnd, int nIndex);
+
+    [LibraryImport(User32, EntryPoint = "GetWindowLongW", SetLastError = true)]
+    private static partial int GetWindowLong32(nint hWnd, int nIndex);
 
     [LibraryImport(User32, SetLastError = true)]
     public static partial nint MonitorFromRect(ref RECT lprc, uint dwFlags);
+
+    [LibraryImport(User32)]
+    public static partial nint MonitorFromWindow(nint hWnd, uint dwFlags);
+
+    [LibraryImport(Shcore)]
+    public static partial int GetDpiForMonitor(nint hMonitor, int dpiType, out uint dpiX, out uint dpiY);
+
+    [LibraryImport(User32, EntryPoint = "SystemParametersInfoW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SystemParametersInfo(uint uiAction, uint uiParam, ref HIGHCONTRASTW pvParam, uint fWinIni);
 
     [LibraryImport(User32, EntryPoint = "GetMonitorInfoW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

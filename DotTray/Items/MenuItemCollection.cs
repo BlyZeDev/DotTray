@@ -247,8 +247,6 @@ public sealed class MenuItemCollection : IList<ItemBase>, IReadOnlyList<ItemBase
 
     private void Validate(ItemBase item)
     {
-        ArgumentNullException.ThrowIfNull(item);
-
         if (_owner is null || item is not SubmenuItem submenu) return;
 
         if (ReferenceEquals(submenu, _owner)) throw new InvalidOperationException("A submenu item can't be added to its own items");

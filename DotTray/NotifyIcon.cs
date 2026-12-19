@@ -13,7 +13,7 @@ using System.Threading.Tasks;
 /// </summary>
 /// <remarks>
 /// The icon runs on its own STA thread, which raises <see cref="Interacted"/> and calls the <see cref="Handler"/>. All members can be called from any thread.<br/>
-/// If a callback throws, the icon is removed and the exception is thrown by <see cref="WaitForCompletion(CancellationToken)"/> or <see cref="WaitForCompletionAsync(CancellationToken)"/>, or ends the process if nothing waits
+/// If a callback throws, <see cref="UnhandledException"/> is raised. If it isn't handled, the icon is removed and the exception ends the process
 /// </remarks>
 public sealed partial class NotifyIcon : IDisposable
 {
@@ -65,6 +65,15 @@ public sealed partial class NotifyIcon : IDisposable
     public event Action<NotifyIconInteractedEventArgs>? Interacted;
 
     /// <summary>
+    /// Raised when a callback of the icon or its handler throws, on the thread that threw
+    /// </summary>
+    /// <remarks>
+    /// Covers the icon thread, eg. <see cref="Interacted"/>, <see cref="Handler"/> and the items of <see cref="DefaultPopupMenuHandler"/>, and threads of handlers that report to the icon, like the popup thread of DotTray.Direct.<br/>
+    /// Set <see cref="NotifyIconUnhandledExceptionEventArgs.Handled"/> to keep the icon running. Otherwise, or if a handler of this event throws, the icon is removed and the exception is thrown again on its thread, which ends the process
+    /// </remarks>
+    public event Action<NotifyIconUnhandledExceptionEventArgs>? UnhandledException;
+
+    /// <summary>
     /// Changes the image of the icon
     /// </summary>
     /// <remarks>
@@ -76,11 +85,12 @@ public sealed partial class NotifyIcon : IDisposable
     {
         ThrowIfStopped();
 
-        var hIcon = source.CreateHandle();
+        var size = IconMetrics.SmallIconSize;
+        var hIcon = source.CreateSmallHandle(size);
         iconSource = source;
 
-        var replaced = Interlocked.Exchange(ref pendingIcon, hIcon);
-        if (replaced != nint.Zero) PInvoke.DestroyIcon(replaced);
+        var replaced = Interlocked.Exchange(ref pendingIcon, new PendingIcon(hIcon, size));
+        if (replaced is not null) PInvoke.DestroyIcon(replaced.Handle);
 
         try
         {
@@ -88,8 +98,8 @@ public sealed partial class NotifyIcon : IDisposable
         }
         catch
         {
-            var unused = Interlocked.Exchange(ref pendingIcon, nint.Zero);
-            if (unused != nint.Zero) PInvoke.DestroyIcon(unused);
+            var unused = Interlocked.Exchange(ref pendingIcon, null);
+            if (unused is not null) PInvoke.DestroyIcon(unused.Handle);
 
             throw;
         }
@@ -174,25 +184,19 @@ public sealed partial class NotifyIcon : IDisposable
     /// <summary>
     /// Waits until the icon has stopped and released everything
     /// </summary>
+    /// <remarks>
+    /// Only waits and never throws the exception of a callback, see <see cref="UnhandledException"/>
+    /// </remarks>
     /// <param name="cancellationToken">Stops waiting</param>
     /// <exception cref="OperationCanceledException"></exception>
-    public async Task WaitForCompletionAsync(CancellationToken cancellationToken = default)
-    {
-        Interlocked.Increment(ref waiters);
-
-        try
-        {
-            await _stopped.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            Interlocked.Decrement(ref waiters);
-        }
-    }
+    public Task WaitForCompletionAsync(CancellationToken cancellationToken = default) => _stopped.Task.WaitAsync(cancellationToken);
 
     /// <summary>
     /// Blocks until the icon has stopped and released everything
     /// </summary>
+    /// <remarks>
+    /// Only waits and never throws the exception of a callback, see <see cref="UnhandledException"/>
+    /// </remarks>
     /// <param name="cancellationToken">Stops waiting</param>
     /// <exception cref="OperationCanceledException"></exception>
     /// <exception cref="InvalidOperationException">Called on the icon thread</exception>
@@ -200,7 +204,7 @@ public sealed partial class NotifyIcon : IDisposable
     {
         if (IsOnIconThread) throw new InvalidOperationException("Can't wait for the icon on its own thread");
 
-        WaitForCompletionAsync(cancellationToken).GetAwaiter().GetResult();
+        _stopped.Task.Wait(cancellationToken);
     }
 
     /// <summary>
@@ -215,6 +219,7 @@ public sealed partial class NotifyIcon : IDisposable
 
         if (hWnd != nint.Zero) DeleteIcon();
         ReleaseUid();
+        ReleaseGuidClaim();
         RequestStop();
     }
 

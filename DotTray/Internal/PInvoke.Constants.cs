@@ -5,12 +5,16 @@ internal static partial class PInvoke
     private const string User32 = "user32.dll";
     private const string Shell32 = "shell32.dll";
     private const string UxTheme = "uxtheme.dll";
+    private const string Shcore = "shcore.dll";
 
     public const uint PM_REMOVE = 0x0001;
 
     public const uint WM_NULL = 0x0000;
     public const uint WM_DESTROY = 0x0002;
     public const uint WM_CLOSE = 0x0010;
+    public const uint WM_SETTINGCHANGE = 0x001A;
+    public const uint WM_DISPLAYCHANGE = 0x007E;
+    public const uint WM_DPICHANGED = 0x02E0;
 
     public const int WM_APP = 0x8000;
 
@@ -20,8 +24,10 @@ internal static partial class PInvoke
     public const int WM_LBUTTONDBLCLK = 0x0203;
     public const int WM_RBUTTONDOWN = 0x0204;
     public const int WM_RBUTTONUP = 0x0205;
+    public const int WM_RBUTTONDBLCLK = 0x0206;
     public const int WM_MBUTTONDOWN = 0x0207;
     public const int WM_MBUTTONUP = 0x0208;
+    public const int WM_MBUTTONDBLCLK = 0x0209;
     public const int WM_CONTEXTMENU = 0x007B;
 
     public const uint WM_POWERBROADCAST = 0x0218;
@@ -95,14 +101,19 @@ internal static partial class PInvoke
 
     public const nint DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4;
 
-    public const int PreferredAppModeDefault = 0;
-    public const int PreferredAppModeAllowDark = 1;
+    public const int PreferredAppModeForceDark = 2;
+    public const int PreferredAppModeForceLight = 3;
 
     public const int Windows10Build1809 = 17763;
     public const int Windows10Build1903 = 18362;
 
     public const uint WM_NCCREATE = 0x0081;
     public const int GWLP_USERDATA = -21;
+    public const uint MONITOR_DEFAULTTOPRIMARY = 0x00000001;
     public const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
+    public const int MDT_EFFECTIVE_DPI = 0;
+
+    public const uint SPI_GETHIGHCONTRAST = 0x0042;
+    public const uint HCF_HIGHCONTRASTON = 0x00000001;
     public const uint TPM_VERTICAL = 0x0040;
 }

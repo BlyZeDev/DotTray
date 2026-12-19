@@ -31,10 +31,14 @@ internal sealed class DirectSurface : IDisposable
     private float maskWidth;
     private float maskHeight;
     private float maskRadius;
+    private int clipDepth;
+    private int layerClipDepth;
     private uint curPixWidth;
     private uint curPixHeight;
     private float curDpi;
     private bool disposed;
+
+    public int ClipDepth => clipDepth;
 
     public float Scale => curDpi / BaseDpi;
 
@@ -79,6 +83,9 @@ internal sealed class DirectSurface : IDisposable
     {
         ObjectDisposedException.ThrowIf(disposed, this);
 
+        clipDepth = 0;
+        layerClipDepth = 0;
+
         _context.BeginDraw();
         _context.SetTransform(Identity);
         _context.Clear(new ColorF());
@@ -89,6 +96,8 @@ internal sealed class DirectSurface : IDisposable
     public void EndDraw()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
+
+        PopClipsTo(0);
 
         var hr = _context.EndDraw(nint.Zero, nint.Zero);
         if (hr >= 0) hr = _swapChain.Present(1, 0);
@@ -155,12 +164,17 @@ internal sealed class DirectSurface : IDisposable
         };
 
         _context.PushLayerDc(in parameters, nint.Zero);
+        layerClipDepth = clipDepth;
     }
 
     public void PopRoundedClip()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
+
+        PopClipsTo(layerClipDepth);
         _context.PopLayer();
+
+        layerClipDepth = 0;
     }
 
     public void Resize(int pixelWidth, int pixelHeight, float dpi)
@@ -419,16 +433,23 @@ internal sealed class DirectSurface : IDisposable
         }
     }
 
-    public void PushClip(Rect rect)
+    public int PushClip(Rect rect)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
+
         _context.PushAxisAlignedClip(Snap(rect), PInvoke.D2D1_ANTIALIAS_MODE_ALIASED);
+        return ++clipDepth;
     }
 
-    public void PopClip()
+    public void PopClipsTo(int depth)
     {
-        ObjectDisposedException.ThrowIf(disposed, this);
-        _context.PopAxisAlignedClip();
+        if (disposed) return;
+
+        while (clipDepth > Math.Max(depth, layerClipDepth))
+        {
+            _context.PopAxisAlignedClip();
+            clipDepth--;
+        }
     }
 
     public void Dispose()

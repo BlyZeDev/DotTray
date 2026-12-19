@@ -8,7 +8,7 @@
 public sealed class RadioItemGroup
 {
     private readonly Lock _syncRoot;
-    private readonly HashSet<RadioItem> _items;
+    private readonly List<RadioItem> _items;
 
     private RadioItem? selected;
 
@@ -35,7 +35,7 @@ public sealed class RadioItemGroup
         {
             lock (_syncRoot)
             {
-                return _items.ToArray();
+                return [.. _items];
             }
         }
     }
@@ -54,7 +54,7 @@ public sealed class RadioItemGroup
     public RadioItemGroup()
     {
         _syncRoot = new Lock();
-        _items = new HashSet<RadioItem>(ReferenceEqualityComparer.Instance);
+        _items = [];
     }
 
     /// <summary>
@@ -102,7 +102,7 @@ public sealed class RadioItemGroup
     {
         lock (_syncRoot)
         {
-            _items.Add(item);
+            if (!_items.Contains(item)) _items.Add(item);
         }
 
         if (item.IsChecked) Select(item);

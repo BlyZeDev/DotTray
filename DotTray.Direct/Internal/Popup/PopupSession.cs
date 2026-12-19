@@ -16,8 +16,10 @@ internal sealed class PopupSession
     private bool announced;
     private nint rootHWnd;
     private nint ownerHWnd;
+    private bool returnFocus;
     private bool pointerActive;
     private Pos initialCursor;
+    private Action? pendingDelivery;
 
     public DirectPopupMenuHandler Handler => _owner.Handler;
 
@@ -27,11 +29,18 @@ internal sealed class PopupSession
 
     public bool MnemonicsVisible { get; private set; }
 
+    /// <summary>
+    /// The icon the popup is open for, which gets the exceptions of its callbacks, or <see langword="null"/> for none
+    /// </summary>
+    public NotifyIcon? Owner { get; private set; }
+
     public PopupSession(PopupThread owner) => _owner = owner;
 
-    public bool TryOpen(Rect anchor, Rect? exclude, nint ownerHWnd)
+    public bool TryOpen(Rect anchor, Rect? exclude, NotifyIcon? owner, bool fromIcon)
     {
-        this.ownerHWnd = ownerHWnd;
+        Owner = owner;
+
+        ownerHWnd = fromIcon ? owner?.NativeWindowHandle ?? nint.Zero : nint.Zero;
 
         var menu = Handler.Menu;
         menu.RaiseOpening();
@@ -127,8 +136,17 @@ internal sealed class PopupSession
 
     public void CloseFromEscape()
     {
-        if (_windows.Count <= 1) Dismiss();
+        if (_windows.Count <= 1) DismissFromKeyboard();
         else CloseLeaf();
+    }
+
+    /// <summary>
+    /// Dismisses like <see cref="Dismiss"/> and gives the keyboard focus back to the icon, like a native menu closed with Escape or Alt
+    /// </summary>
+    public void DismissFromKeyboard()
+    {
+        if (IsActive) returnFocus = true;
+        Dismiss();
     }
 
     public void Dismiss()
@@ -149,9 +167,8 @@ internal sealed class PopupSession
 
     public void DismissThenDeliver(IInteractive item, ItemInteraction interaction)
     {
+        pendingDelivery = () => item.OnInteraction(interaction);
         Dismiss();
-
-        _owner.Defer(() => item.OnInteraction(interaction));
     }
 
     public void Abort()
@@ -273,6 +290,9 @@ internal sealed class PopupSession
 
         Deactivate(false);
         _owner.OnSessionEnded(this);
+
+        var delivery = Interlocked.Exchange(ref pendingDelivery, null);
+        if (delivery is not null) _owner.Defer(delivery, Owner);
     }
 
     private void CloseLeaf()
@@ -319,7 +339,11 @@ internal sealed class PopupSession
             PInvoke.ReleaseCapture();
         }
 
-        if (handOffForeground && ownerHWnd != nint.Zero && OwnsForeground()) PInvoke.SetForegroundWindow(ownerHWnd);
+        if (handOffForeground && ownerHWnd != nint.Zero && OwnsForeground())
+        {
+            PInvoke.SetForegroundWindow(ownerHWnd);
+            if (returnFocus) Owner?.ReturnFocus();
+        }
 
         if (announced)
         {

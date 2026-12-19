@@ -77,11 +77,7 @@ public sealed class Easing
     /// </remarks>
     /// <param name="function">The easing function</param>
     /// <returns>The easing</returns>
-    public static Easing Custom(Func<float, float> function)
-    {
-        ArgumentNullException.ThrowIfNull(function);
-        return new Easing(function, SampledSegments);
-    }
+    public static Easing Custom(Func<float, float> function) => new Easing(function, SampledSegments);
 
     /// <summary>
     /// Evaluates the easing

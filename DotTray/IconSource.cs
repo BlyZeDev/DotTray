@@ -17,8 +17,8 @@ public abstract class IconSource
 
     private protected abstract nint CreateHandleCore(int size);
 
-    internal nint CreateHandle() => CreateHandleCore(IcoDecoder.SmallIconSize);
-    internal nint CreateLargeHandle() => CreateHandleCore(IcoDecoder.LargeIconSize);
+    internal nint CreateSmallHandle(int size) => CreateHandleCore(size);
+    internal nint CreateLargeHandle() => CreateHandleCore(IconMetrics.LargeIconSize);
 
     /// <summary>
     /// Creates an icon handle (<c>HICON</c>) of the image that fits <paramref name="size"/> best

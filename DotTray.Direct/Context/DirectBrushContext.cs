@@ -9,7 +9,16 @@ using System.ComponentModel;
 /// </summary>
 public sealed class DirectBrushContext
 {
-    internal readonly DirectSurface _surface;
+    private readonly ContextBase _owner;
+
+    internal DirectSurface Surface
+    {
+        get
+        {
+            _owner.ThrowIfUnavailable();
+            return field;
+        }
+    }
 
     /// <summary>
     /// The native <c>ID2D1DeviceContext*</c> brushes are created on
@@ -18,7 +27,11 @@ public sealed class DirectBrushContext
     /// Borrowed: don't release it and don't use it after the call
     /// </remarks>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public nint NativeContext => _surface.GetContextPointer();
+    public nint NativeContext => Surface.GetContextPointer();
 
-    internal DirectBrushContext(DirectSurface surface) => _surface = surface;
+    internal DirectBrushContext(ContextBase owner, DirectSurface surface)
+    {
+        _owner = owner;
+        Surface = surface;
+    }
 }

@@ -65,6 +65,12 @@ internal sealed class DirectDevice : IDisposable
         _solidBrushes = new LruCache<Rgba, ID2D1Brush>(SolidBrushCacheCapacity, onRemoved: static (_, brush) => Com.Release(brush));
     }
 
+    public bool IsRemoved()
+    {
+        if (!IsLost && HR.IsError(_d3dDevice.GetDeviceRemovedReason())) IsLost = true;
+        return IsLost;
+    }
+
     public bool TryMarkLost(int hr)
     {
         if (!IsDeviceLoss(hr)) return false;

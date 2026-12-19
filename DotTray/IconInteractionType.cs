@@ -19,10 +19,14 @@ public enum IconInteractionType : uint
     RightButtonDown = PInvoke.WM_RBUTTONDOWN,
     /// <summary>The right button was released over the icon</summary>
     RightButtonUp = PInvoke.WM_RBUTTONUP,
+    /// <summary>The icon was double-clicked with the right button</summary>
+    RightButtonDoubleClick = PInvoke.WM_RBUTTONDBLCLK,
     /// <summary>The middle button was pressed over the icon</summary>
     MiddleButtonDown = PInvoke.WM_MBUTTONDOWN,
     /// <summary>The middle button was released over the icon</summary>
     MiddleButtonUp = PInvoke.WM_MBUTTONUP,
+    /// <summary>The icon was double-clicked with the middle button</summary>
+    MiddleButtonDoubleClick = PInvoke.WM_MBUTTONDBLCLK,
     /// <summary>A context menu was requested, eg. by a right click or the menu key</summary>
     ContextMenu = PInvoke.WM_CONTEXTMENU,
     /// <summary>The icon was selected with the mouse or the keyboard</summary>

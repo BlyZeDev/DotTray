@@ -1,5 +1,6 @@
 ﻿namespace DotTray.Direct.Context;
 
+using DotTray.Direct.Internal.Popup;
 using DotTray.Direct.Internal.Rendering;
 using DotTray.Direct.Styling;
 
@@ -8,5 +9,5 @@ using DotTray.Direct.Styling;
 /// </summary>
 public sealed class MeasuringContext : ContextBase
 {
-    internal MeasuringContext(DirectSurface surface, PopupStyle style) : base(surface, style) { }
+    internal MeasuringContext(DirectSurface surface, PopupStyle style, SharedValues shared) : base(surface, style, shared) { }
 }

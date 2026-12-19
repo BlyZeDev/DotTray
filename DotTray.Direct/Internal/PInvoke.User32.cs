@@ -172,11 +172,23 @@ internal static partial class PInvoke
     [LibraryImport(User32, SetLastError = true)]
     public static partial nint SetThreadDpiAwarenessContext(nint dpiContext);
 
+    public static nint SetWindowLongPtr(nint hWnd, int nIndex, nint dwNewLong)
+        => nint.Size == 8 ? SetWindowLongPtr64(hWnd, nIndex, dwNewLong) : SetWindowLong32(hWnd, nIndex, (int)dwNewLong);
+
+    public static nint GetWindowLongPtr(nint hWnd, int nIndex)
+        => nint.Size == 8 ? GetWindowLongPtr64(hWnd, nIndex) : GetWindowLong32(hWnd, nIndex);
+
     [LibraryImport(User32, EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
-    public static partial nint SetWindowLongPtr(nint hWnd, int nIndex, nint dwNewLong);
+    private static partial nint SetWindowLongPtr64(nint hWnd, int nIndex, nint dwNewLong);
+
+    [LibraryImport(User32, EntryPoint = "SetWindowLongW", SetLastError = true)]
+    private static partial int SetWindowLong32(nint hWnd, int nIndex, int dwNewLong);
 
     [LibraryImport(User32, EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
-    public static partial nint GetWindowLongPtr(nint hWnd, int nIndex);
+    private static partial nint GetWindowLongPtr64(nint hWnd, int nIndex);
+
+    [LibraryImport(User32, EntryPoint = "GetWindowLongW", SetLastError = true)]
+    private static partial int GetWindowLong32(nint hWnd, int nIndex);
 
     [LibraryImport(User32, SetLastError = true)]
     public static partial nint MonitorFromPoint(POINT pt, uint dwFlags);

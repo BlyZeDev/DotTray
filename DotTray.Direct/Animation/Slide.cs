@@ -20,9 +20,9 @@ public sealed class Slide : IAnimation
     }
 
     /// <summary>
-    /// The easing
+    /// The easing, <see cref="Easing.Linear"/> by default
     /// </summary>
-    public required Easing Easing { get; init; }
+    public Easing Easing { get; init; } = Easing.Linear;
 
     /// <summary>
     /// The distance in DIPs, or <see langword="null"/> for the size of the menu in the direction it slides, <see langword="null"/> by default

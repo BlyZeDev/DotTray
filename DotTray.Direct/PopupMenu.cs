@@ -107,8 +107,7 @@ public class PopupMenu
     /// </summary>
     /// <param name="context">The drawing context</param>
     /// <param name="bounds">The bounds of the window</param>
-    protected virtual void DrawBackground(DrawingContext context, Rect bounds)
-        => context.FillRect(new RectF(bounds.X, bounds.Y, bounds.Width, bounds.Height), context.Style.Background);
+    protected virtual void DrawBackground(DrawingContext context, Rect bounds) => context.FillRect(bounds, context.Style.Background);
 
     /// <summary>
     /// Draws the border on top of the items

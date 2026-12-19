@@ -9,7 +9,7 @@ sealed class Program
     {
         //await DotTrayTest.TestAsync();
         await DotTrayDirectTest.TestAsync();
-        
+
         Console.ReadLine();
     }
 }

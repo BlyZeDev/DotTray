@@ -21,7 +21,7 @@ public sealed class FocusGained : ItemInteraction
     }
 
     /// <summary>
-    /// Set to <see langword="true"/> to refuse the focus, so keyboard navigation skips the item and the pointer doesn't focus it
+    /// Set to <see langword="true"/> to refuse the focus, so keyboard navigation skips the item and it can't be activated
     /// </summary>
     public bool Handled { get; set; }
 

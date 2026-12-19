@@ -113,11 +113,12 @@ public sealed partial class NotifyIcon
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var hIcon = source.CreateHandle();
+        var size = IconMetrics.SmallIconSize;
+        var hIcon = source.CreateSmallHandle(size);
 
         try
         {
-            return new NotifyIcon(hIcon, source, handler, id, cancellationToken);
+            return new NotifyIcon(hIcon, size, source, handler, id, cancellationToken);
         }
         catch
         {

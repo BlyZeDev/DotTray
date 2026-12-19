@@ -1,35 +1,43 @@
 <Project>
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-  </PropertyGroup>
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+	</PropertyGroup>
 
-  <PropertyGroup>
-    <IsDotTrayLibrary>false</IsDotTrayLibrary>
-    <IsDotTrayLibrary Condition="!$(MSBuildProjectName.EndsWith('Tests'))">true</IsDotTrayLibrary>
-  </PropertyGroup>
-	
-  <PropertyGroup Condition="'$(IsDotTrayLibrary)' == 'true'">
-    <Version>4.0.0</Version>
+	<PropertyGroup>
+		<IsDotTrayLibrary>false</IsDotTrayLibrary>
+		<IsDotTrayLibrary Condition="!$(MSBuildProjectName.EndsWith('Tests'))">true</IsDotTrayLibrary>
+	</PropertyGroup>
 
-    <IsAotCompatible>true</IsAotCompatible>
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+	<PropertyGroup Condition="'$(IsDotTrayLibrary)' == 'true'">
+		<Version>4.0.0</Version>
 
-    <Authors>BlyZe</Authors>
-    <PackageProjectUrl>https://github.com/BlyZeDev/DotTray</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/BlyZeDev/DotTray</RepositoryUrl>
-    <PackageIcon>icon.png</PackageIcon>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <IncludeSymbols>true</IncludeSymbols>
-    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+		<IsAotCompatible>true</IsAotCompatible>
+		<GenerateDocumentationFile>true</GenerateDocumentationFile>
 
-    <EnablePackageValidation>true</EnablePackageValidation>
-  </PropertyGroup>
+		<Authors>BlyZe</Authors>
+		<PackageProjectUrl>https://github.com/BlyZeDev/DotTray</PackageProjectUrl>
+		<RepositoryUrl>https://github.com/BlyZeDev/DotTray</RepositoryUrl>
+		<PackageIcon>icon.png</PackageIcon>
+		<PackageLicenseExpression>MIT</PackageLicenseExpression>
+		<IncludeSymbols>true</IncludeSymbols>
+		<SymbolPackageFormat>snupkg</SymbolPackageFormat>
 
-  <ItemGroup Condition="'$(IsDotTrayLibrary)' == 'true'">
-    <None Include="$(MSBuildThisFileDirectory)icon.png" Pack="true" PackagePath="\" Visible="false" />
-  </ItemGroup>
+		<EnablePackageValidation>true</EnablePackageValidation>
+	</PropertyGroup>
+
+	<ItemGroup Condition="'$(IsDotTrayLibrary)' == 'true'">
+		<None Include="$(MSBuildThisFileDirectory)icon.png" Pack="true" PackagePath="\" Visible="false" />
+	</ItemGroup>
+
+	<Target Name="UseExactLockstepVersions" AfterTargets="_GetProjectReferenceVersions" Condition="'$(IsDotTrayLibrary)' == 'true'">
+		<ItemGroup>
+			<_ProjectReferencesWithVersions Condition="'%(_ProjectReferencesWithVersions.ProjectVersion)' != ''">
+				<ProjectVersion>[%(_ProjectReferencesWithVersions.ProjectVersion)]</ProjectVersion>
+			</_ProjectReferencesWithVersions>
+		</ItemGroup>
+	</Target>
 
 </Project>

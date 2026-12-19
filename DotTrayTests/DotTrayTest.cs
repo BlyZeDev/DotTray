@@ -94,7 +94,6 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
             ExpectThrows<InvalidOperationException>(() => outer.Items.Add(outer));
             ExpectThrows<InvalidOperationException>(() => inner.Items.Add(outer));
             ExpectThrows<InvalidOperationException>(() => inner.Items.Insert(0, outer));
-            ExpectThrows<ArgumentNullException>(() => outer.Items.Add(null!));
 
             // A submenu may be shared by several parents as long as there is no cycle
             new SubmenuItem().Items.Add(inner);
@@ -108,6 +107,17 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
             checker.Throws<ArgumentException>("Create rejects an empty id", () => NotifyIcon.Create(icons.FileSource, handler, Guid.Empty));
             checker.Throws<OperationCanceledException>("Create rejects a cancelled token", () => NotifyIcon.Create(icons.FileSource, handler, new CancellationToken(true)));
             await checker.ThrowsAsync<OperationCanceledException>("CreateAsync rejects a cancelled token", () => NotifyIcon.CreateAsync(icons.FileSource, handler, new CancellationToken(true)));
+
+            checker.Check("Close and Dispose of a handler without an open menu do nothing", () =>
+            {
+                var unused = new DefaultPopupMenuHandler();
+                unused.Close();
+                unused.Dispose();
+                unused.Dispose();
+                unused.Close();
+
+                Assert(!unused.IsOpen, "IsOpen without a menu");
+            });
 
             checker.Check("A running icon: every source, tooltip, visibility, bounds, focus, double Dispose", () =>
             {
@@ -322,6 +332,15 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
                 new MenuItem { Text = "Add 5 items from background t&hreads", Clicked = _ => Parallel.For(0, 5, i => dynamicItems.Items.Add(new MenuItem { Text = $"Thread item {i}" })) },
                 new MenuItem { Text = "&Remove the last item", Clicked = _ => { if (dynamicItems.Items.Count > 0) dynamicItems.Items.RemoveAt(dynamicItems.Items.Count - 1); } },
                 new MenuItem { Text = "Cl&ear the items", Clicked = _ => dynamicItems.Items.Clear() },
+                new MenuItem
+                {
+                    Text = "Close the menu from another thread, open it again within 3 seconds",
+                    Clicked = item => _ = Task.Delay(3000).ContinueWith(task =>
+                    {
+                        Console.WriteLine($"  Close() while IsOpen: {handler.IsOpen}");
+                        handler.Close();
+                    })
+                },
                 SeparatorItem.Instance,
                 new MenuItem { Text = "&Underlined U, press U" },
                 new MenuItem { Text = MenuItemBase.EscapeMnemonics("Escaped: Tom & Jerry") },
@@ -339,8 +358,16 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
                 SeparatorItem.Instance,
                 new MenuItem { Text = "Via &Dispose in the click handler", Clicked = _ => { exitReason = "Dispose"; icon.Dispose(); } },
                 new MenuItem { Text = "Via the cancellation &token", Clicked = _ => { exitReason = "Cancellation token"; cts.Cancel(); } },
-                new MenuItem { Text = "By &throwing (WaitForCompletionAsync must receive it)", Clicked = _ => { exitReason = "Exception"; throw new InvalidOperationException(ThrownOnPurpose); } }
+                new MenuItem { Text = "&Throw (UnhandledException handles it, the icon keeps running)", Clicked = _ => throw new InvalidOperationException(ThrownOnPurpose) }
             ]);
+
+            icon.UnhandledException += args =>
+            {
+                if (args.Exception is not InvalidOperationException { Message: ThrownOnPurpose }) return;
+
+                checker.Pass("The exception from the click handler reached UnhandledException on the icon thread");
+                args.Handled = true;
+            };
 
             handler.Items.AddRange([status, liveUpdates, SeparatorItem.Instance, iconMenu, balloons, itemsMenu, SeparatorItem.Instance, exits]);
 
@@ -353,10 +380,6 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
                 {
                     await icon.WaitForCompletionAsync();
                     Console.WriteLine($"Exited via: {exitReason}");
-                }
-                catch (InvalidOperationException ex) when (ex.Message == ThrownOnPurpose)
-                {
-                    checker.Pass("The exception from the click handler reached WaitForCompletionAsync");
                 }
                 catch (Exception ex)
                 {
@@ -380,7 +403,7 @@ public static class DotTrayTest // These tests are mostly AI generated based on 
 
         Console.WriteLine();
         Console.WriteLine("=== Optional, ends the process ===");
-        Console.WriteLine("1 = throw in a click handler while nothing waits: the icon must disappear, then the process must crash");
+        Console.WriteLine("1 = throw in a click handler that UnhandledException doesn't handle: the icon must disappear, then the process must crash");
         Console.WriteLine("2 = Environment.Exit in a click handler without Dispose: the icon must disappear");
         Console.WriteLine("Any other key = quit");
 

@@ -86,12 +86,12 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
     /// Creates an item and adds it to the end
     /// </summary>
     /// <typeparam name="TItem">The type of the item</typeparam>
-    /// <param name="configuration">Configures the item</param>
+    /// <param name="configure">Configures the item</param>
     /// <returns>The new item</returns>
-    public TItem Add<TItem>(Action<TItem>? configuration = null) where TItem : MenuItemBase, new()
+    public TItem Add<TItem>(Action<TItem>? configure = null) where TItem : MenuItemBase, new()
     {
         var item = new TItem();
-        configuration?.Invoke(item);
+        configure?.Invoke(item);
 
         return InsertCore(null, item);
     }
@@ -101,34 +101,34 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
     /// </summary>
     /// <typeparam name="TItem">The type of the item</typeparam>
     /// <param name="index">The index</param>
-    /// <param name="configuration">Configures the item</param>
+    /// <param name="configure">Configures the item</param>
     /// <returns>The new item</returns>
-    public TItem Insert<TItem>(int index, Action<TItem>? configuration = null) where TItem : MenuItemBase, new()
+    public TItem Insert<TItem>(int index, Action<TItem>? configure = null) where TItem : MenuItemBase, new()
     {
         var item = new TItem();
-        configuration?.Invoke(item);
+        configure?.Invoke(item);
 
         return InsertCore(index, item);
     }
 
     /// <summary>
-    /// Moves the item at <paramref name="fromIndex"/> to <paramref name="toIndex"/>
+    /// Moves the item at <paramref name="oldIndex"/> to <paramref name="newIndex"/>
     /// </summary>
-    /// <param name="fromIndex">The current index of the item</param>
-    /// <param name="toIndex">The new index of the item</param>
+    /// <param name="oldIndex">The current index of the item</param>
+    /// <param name="newIndex">The new index of the item</param>
     /// <exception cref="ArgumentOutOfRangeException"></exception>
-    public void Move(int fromIndex, int toIndex)
+    public void Move(int oldIndex, int newIndex)
     {
         lock (_syncRoot)
         {
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)fromIndex, (uint)_items.Count, nameof(fromIndex));
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)toIndex, (uint)_items.Count, nameof(toIndex));
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)oldIndex, (uint)_items.Count, nameof(oldIndex));
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)newIndex, (uint)_items.Count, nameof(newIndex));
 
-            if (fromIndex == toIndex) return;
+            if (oldIndex == newIndex) return;
 
-            var item = _items[fromIndex];
-            _items.RemoveAt(fromIndex);
-            _items.Insert(toIndex, item);
+            var item = _items[oldIndex];
+            _items.RemoveAt(oldIndex);
+            _items.Insert(newIndex, item);
         }
 
         OnUpdate();
@@ -182,24 +182,27 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
     /// <returns>The number of removed items</returns>
     public int RemoveAll(Predicate<MenuItemBase> predicate)
     {
-        List<MenuItemBase> toRemove;
+        var removed = new List<MenuItemBase>();
 
         lock (_syncRoot)
         {
-            toRemove = _items.FindAll(predicate);
-            foreach (var item in toRemove)
+            _items.RemoveAll(item =>
             {
-                _items.Remove(item);
-            }
+                if (!predicate(item)) return false;
+
+                removed.Add(item);
+                return true;
+            });
         }
 
-        foreach (var item in toRemove)
+        foreach (var item in removed)
         {
             Detach(item);
         }
-        if (toRemove.Count > 0) OnUpdate();
 
-        return toRemove.Count;
+        if (removed.Count > 0) OnUpdate();
+
+        return removed.Count;
     }
 
     /// <summary>
@@ -214,6 +217,8 @@ public sealed class MenuItemCollection : IReadOnlyList<MenuItemBase>
             removed = [.. _items];
             _items.Clear();
         }
+
+        if (removed.Count == 0) return;
 
         foreach (var item in removed)
         {

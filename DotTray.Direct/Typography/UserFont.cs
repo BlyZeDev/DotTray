@@ -29,7 +29,7 @@ public sealed class UserFont : Font
     /// </summary>
     /// <param name="paths">The paths of the files</param>
     /// <returns>Whether the files are valid</returns>
-    public static bool Exists(params string[] paths) => paths.Length > 0 && TryProbeUser(paths, out _, out _, out _);
+    public static bool IsValid(params string[] paths) => paths.Length > 0 && TryProbeUser(paths, out _, out _, out _);
 
     /// <summary>
     /// Loads a font if <paramref name="path"/> is a valid font file

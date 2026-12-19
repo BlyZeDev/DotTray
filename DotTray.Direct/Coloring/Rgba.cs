@@ -74,29 +74,13 @@ public readonly record struct Rgba
     }
 
     /// <summary>
-    /// Creates a random color
-    /// </summary>
-    /// <param name="includeAlpha">Whether the alpha is random too, otherwise the color is opaque</param>
-    /// <returns>The color</returns>
-    public static Rgba Random(bool includeAlpha = false)
-    {
-        Span<byte> buffer = stackalloc byte[4];
-        System.Random.Shared.NextBytes(buffer);
-
-        return new Rgba(buffer[0], buffer[1], buffer[2], includeAlpha ? buffer[3] : Max);
-    }
-
-    /// <summary>
     /// Parses a hex color in the format <c>RRGGBB</c> or <c>RRGGBBAA</c>, with or without a leading <c>#</c>
     /// </summary>
     /// <param name="hex">The hex color</param>
     /// <returns>The color</returns>
-    /// <exception cref="ArgumentNullException"></exception>
     /// <exception cref="FormatException"></exception>
     public static Rgba FromHex(string hex)
     {
-        ArgumentNullException.ThrowIfNull(hex);
-
         var span = hex.AsSpan();
 
         if (span.Length > 0 && span[0] == '#') span = span[1..];

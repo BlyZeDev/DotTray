@@ -6,7 +6,9 @@ using DotTray.Direct.Primitives;
 
 internal sealed class PopupLayout
 {
-    public static readonly PopupLayout Empty = new PopupLayout(Dim.Empty, [], 0);
+    private const int MaxItemSize = 16384;
+
+    public static readonly PopupLayout Empty = new PopupLayout(Dim.Empty, []);
 
     private readonly ItemLayout[] _items;
 
@@ -14,26 +16,14 @@ internal sealed class PopupLayout
 
     public ReadOnlySpan<ItemLayout> Items => _items;
 
-    public int LeadingWidth { get; }
-
-    private PopupLayout(Dim size, ItemLayout[] items, int leadingWidth)
+    private PopupLayout(Dim size, ItemLayout[] items)
     {
         Size = size;
         _items = items;
-        LeadingWidth = leadingWidth;
     }
 
     public static PopupLayout Measure(ReadOnlySpan<MenuItemBase> items, MeasuringContext measuring, int padding)
     {
-        var leadingWidth = 0;
-
-        for (var i = 0; i < items.Length; i++)
-        {
-            if (items[i] is MenuItem menuItem) leadingWidth = Math.Max(leadingWidth, menuItem.MeasureLeadingColumn(measuring));
-        }
-
-        measuring.LeadingWidth = leadingWidth;
-
         var maxWidth = 0;
         Span<int> heights = items.Length > 16 ? new int[items.Length] : stackalloc int[items.Length];
 
@@ -41,8 +31,8 @@ internal sealed class PopupLayout
         {
             var size = items[i].Measure(measuring);
 
-            heights[i] = Math.Max(0, size.Height);
-            maxWidth = Math.Max(maxWidth, size.Width);
+            heights[i] = Math.Clamp(size.Height, 0, MaxItemSize);
+            maxWidth = Math.Max(maxWidth, Math.Clamp(size.Width, 0, MaxItemSize));
         }
 
         var layout = new ItemLayout[items.Length];
@@ -61,7 +51,7 @@ internal sealed class PopupLayout
             itemTop += heights[i];
         }
 
-        return new PopupLayout(new Dim(maxWidth + padding * 2, itemTop + padding), layout, leadingWidth);
+        return new PopupLayout(new Dim(maxWidth + padding * 2, itemTop + padding), layout);
     }
 
     public int IndexOf(MenuItemBase? item)

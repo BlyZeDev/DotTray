@@ -1,5 +1,8 @@
 ﻿namespace DotTray;
 
+using System;
+using System.ComponentModel;
+
 /// <summary>
 /// A handler that shows a popup menu for the icon
 /// </summary>
@@ -56,4 +59,17 @@ public abstract class PopupMenuHandler : INotifyIconHandler
     /// <param name="owner">The icon that owns this handler</param>
     /// <param name="mousePosition">The screen position of the cursor</param>
     protected virtual void HideToolTip(NotifyIcon owner, MousePosition mousePosition) { }
+
+    /// <summary>
+    /// Reports an exception of a callback to <see cref="NotifyIcon.UnhandledException"/> of <paramref name="owner"/>, on the calling thread
+    /// </summary>
+    /// <remarks>
+    /// For handlers that run callbacks on an own thread, like a popup thread. Exceptions on the icon thread are reported by the icon itself.<br/>
+    /// If this returns <see langword="false"/>, throw <paramref name="exception"/> again on the thread it came from, so it ends the process like every unhandled exception
+    /// </remarks>
+    /// <param name="owner">The icon the callback ran for</param>
+    /// <param name="exception">The exception</param>
+    /// <returns>Whether the exception was handled</returns>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    protected static bool TryHandleException(NotifyIcon owner, Exception exception) => owner.TryHandleException(exception);
 }

@@ -53,7 +53,7 @@ public sealed class RadialGradientBrush : GradientBrush
             Y = OriginOffset.Y * bounds.Height
         };
 
-        return new DirectBrush(context._surface.CreateRadialGradientBrush(Stops.AsSpan(), center, offset, Radius.X * bounds.Width, Radius.Y * bounds.Height, ExtendMode));
+        return new DirectBrush(context.Surface.CreateRadialGradientBrush(Stops.AsSpan(), center, offset, Radius.X * bounds.Width, Radius.Y * bounds.Height, ExtendMode));
     }
 
     /// <inheritdoc/>

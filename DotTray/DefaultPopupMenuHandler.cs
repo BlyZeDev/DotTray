@@ -19,7 +19,6 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
 
     private static readonly Lock HelperClassLock = new Lock();
     private static nint helperClassName;
-    private static bool appModeInitialized;
 
     private nint helperHWnd;
     private bool isOpen;
@@ -53,13 +52,13 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
     /// <remarks>
     /// Opens the menu by default
     /// </remarks>
-    protected override void Show(NotifyIcon owner, MousePosition mousePosition) => OpenMenu(owner, mousePosition);
+    protected override void Show(NotifyIcon owner, MousePosition mousePosition) => Open(owner, mousePosition);
 
     /// <inheritdoc/>
     /// <remarks>
     /// Opens the menu by default
     /// </remarks>
-    protected override void ShowContext(NotifyIcon owner, MousePosition mousePosition) => OpenMenu(owner, mousePosition);
+    protected override void ShowContext(NotifyIcon owner, MousePosition mousePosition) => Open(owner, mousePosition);
 
     /// <summary>
     /// Opens the menu and blocks until it is closed
@@ -67,7 +66,7 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
     /// <param name="owner">The icon that owns the menu</param>
     /// <param name="mousePosition">The screen position of the menu</param>
     /// <exception cref="InvalidOperationException">Not called on the icon thread</exception>
-    protected void OpenMenu(NotifyIcon owner, MousePosition mousePosition)
+    protected void Open(NotifyIcon owner, MousePosition mousePosition)
     {
         if (!owner.IsOnIconThread) throw new InvalidOperationException("The menu can only be opened on the thread of its notify icon, eg. inside Show or ShowContext");
 
@@ -105,7 +104,7 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
     /// <remarks>
     /// Can be called from any thread and returns right away
     /// </remarks>
-    public void CloseMenu()
+    public void Close()
     {
         var helper = Volatile.Read(ref helperHWnd);
         if (helper == nint.Zero) return;
@@ -135,7 +134,7 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
         if (!disposing) return;
 
         Items.Changed -= Refresh;
-        CloseMenu();
+        Close();
     }
 
     private void Refresh()
@@ -190,9 +189,10 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
         var hMenu = BuildMenu(Items.GetSnapshot(), itemsById, ref nextId);
         if (hMenu == nint.Zero) return null;
 
+        var themed = MenuTheme.Enter(ownerHWnd);
+
         try
         {
-            ApplyMenuTheme(ownerHWnd);
             PInvoke.SetForegroundWindow(ownerHWnd);
 
             var flags = PInvoke.TPM_BOTTOMALIGN | PInvoke.TPM_RIGHTBUTTON | PInvoke.TPM_RETURNCMD | PInvoke.TPM_NONOTIFY;
@@ -225,6 +225,7 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
         }
         finally
         {
+            if (themed) MenuTheme.Exit();
             PInvoke.DestroyMenu(hMenu);
         }
     }
@@ -334,33 +335,5 @@ public class DefaultPopupMenuHandler : PopupMenuHandler, IDisposable
             helperClassName = name;
             return name;
         }
-    }
-
-    private static void ApplyMenuTheme(nint ownerHWnd)
-    {
-        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, PInvoke.Windows10Build1809)) return;
-
-        try
-        {
-            if (!Interlocked.Exchange(ref appModeInitialized, true)) AllowDarkModeForApp();
-
-            PInvoke.RefreshImmersiveColorPolicyState();
-
-            PInvoke.AllowDarkModeForWindow(ownerHWnd, true);
-            PInvoke.FlushMenuThemes();
-        }
-        catch (EntryPointNotFoundException) { }
-    }
-
-    private static void AllowDarkModeForApp()
-    {
-        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, PInvoke.Windows10Build1903))
-        {
-            _ = PInvoke.SetPreferredAppMode(1);
-            return;
-        }
-
-        var previous = PInvoke.SetPreferredAppMode(PInvoke.PreferredAppModeAllowDark);
-        if (previous != PInvoke.PreferredAppModeDefault) _ = PInvoke.SetPreferredAppMode(previous);
     }
 }

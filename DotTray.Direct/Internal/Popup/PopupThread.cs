@@ -5,7 +5,9 @@ using DotTray.Direct.Primitives;
 using System.Collections.Concurrent;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
-using OpenRequest = (Primitives.Pos Anchor, Primitives.Rect? Exclude, nint Owner);
+using DeferredAction = (System.Action Action, DotTray.NotifyIcon? Owner);
+using Failure = (System.Exception Exception, DotTray.NotifyIcon? Owner);
+using OpenRequest = (Primitives.Pos Anchor, Primitives.Rect? Exclude, DotTray.NotifyIcon? Owner, bool FromIcon);
 
 internal sealed class PopupThread : IDisposable
 {
@@ -23,17 +25,15 @@ internal sealed class PopupThread : IDisposable
 
     private readonly Lock _startLock = new Lock();
     private readonly ConcurrentQueue<OpenRequest> _openRequests = new ConcurrentQueue<OpenRequest>();
-    private readonly ConcurrentQueue<Action> _deferred = new ConcurrentQueue<Action>();
-    private readonly TaskCompletionSource _stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly ConcurrentQueue<DeferredAction> _deferred = new ConcurrentQueue<DeferredAction>();
 
     private Thread? thread;
     private GCHandle dispatcherHandle;
     private nint dispatcherHWnd;
     private PopupSession? session;
     private DirectDevice? device;
-    private List<Exception>? failures;
+    private List<Failure>? failures;
     private bool disposed;
-    private int waiters;
 
     public DirectPopupMenuHandler Handler { get; }
 
@@ -50,20 +50,36 @@ internal sealed class PopupThread : IDisposable
 
     public PopupThread(DirectPopupMenuHandler handler) => Handler = handler;
 
+    /// <summary>
+    /// Records an exception of code that ran for the popup of <paramref name="owner"/>
+    /// </summary>
+    /// <remarks>
+    /// It is reported to <see cref="NotifyIcon.UnhandledException"/> of <paramref name="owner"/> once the message loop is back at the top
+    /// </remarks>
+    public static void Fail(Exception exception, NotifyIcon? owner)
+    {
+        if (current is null) ExceptionDispatchInfo.Throw(exception);
+
+        current.RecordFailure(exception, owner);
+    }
+
+    /// <summary>
+    /// Records an exception of the dispatcher window, which runs for the open popup if there is one
+    /// </summary>
     public static void Fail(Exception exception)
     {
         if (current is null) ExceptionDispatchInfo.Throw(exception);
 
-        current.RecordFailure(exception);
+        current.RecordFailure(exception, current.session?.Owner);
     }
 
-    public void Open(Pos anchor, Rect? exclude, nint ownerHWnd)
+    public void Open(Pos anchor, Rect? exclude, NotifyIcon? owner, bool fromIcon)
     {
         if (Volatile.Read(ref disposed)) return;
 
         EnsureStarted();
 
-        _openRequests.Enqueue((anchor, exclude, ownerHWnd));
+        _openRequests.Enqueue((anchor, exclude, owner, fromIcon));
         Post(WM_APP_OPEN);
     }
 
@@ -71,27 +87,11 @@ internal sealed class PopupThread : IDisposable
 
     public void ForceUpdate() => Post(WM_APP_FORCEUPDATE);
 
-    public void Defer(Action action)
+    public void Defer(Action action, NotifyIcon? owner)
     {
-        _deferred.Enqueue(action);
+        _deferred.Enqueue((action, owner));
         Post(WM_APP_DEFERRED);
     }
-
-    public async Task WaitForCompletionAsync(CancellationToken cancellationToken)
-    {
-        Interlocked.Increment(ref waiters);
-
-        try
-        {
-            await _stopped.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            Interlocked.Decrement(ref waiters);
-        }
-    }
-
-    public bool IsCurrentThread => thread is not null && Thread.CurrentThread == thread;
 
     public void Dispose()
     {
@@ -100,11 +100,7 @@ internal sealed class PopupThread : IDisposable
             if (disposed) return;
             Volatile.Write(ref disposed, true);
 
-            if (thread is null)
-            {
-                _stopped.TrySetResult();
-                return;
-            }
+            if (thread is null) return;
         }
 
         var hWnd = Volatile.Read(ref dispatcherHWnd);
@@ -130,6 +126,7 @@ internal sealed class PopupThread : IDisposable
 
             case WM_APP_DISPOSE:
                 session?.Abort();
+                RunDeferred();
                 PInvoke.DestroyWindow(hWnd);
                 return 0;
 
@@ -139,7 +136,7 @@ internal sealed class PopupThread : IDisposable
                 return 0;
 
             case PInvoke.WM_SETTINGCHANGE or PInvoke.WM_THEMECHANGED or PInvoke.WM_SYSCOLORCHANGE:
-                SystemThemeWatcher.Refresh();
+                if (session is not null) SystemThemeWatcher.Refresh();
                 return PInvoke.DefWindowProc(hWnd, msg, wParam, lParam);
 
             case PInvoke.WM_DESTROY: PInvoke.PostQuitMessage(0); return 0;
@@ -176,8 +173,6 @@ internal sealed class PopupThread : IDisposable
             if (startupFailure is null) return;
 
             Volatile.Write(ref disposed, true);
-            _stopped.TrySetException(startupFailure);
-
             ExceptionDispatchInfo.Throw(startupFailure);
         }
     }
@@ -208,32 +203,39 @@ internal sealed class PopupThread : IDisposable
 
         session?.Abort();
 
-        PInvoke.KillTimer(dispatcherHWnd, IdleTimerId);
-        SystemThemeWatcher.Refresh();
-
-        if (device is null || device.IsLost)
+        try
         {
-            ReleaseDevice();
-            device = new DirectDevice();
+            PInvoke.KillTimer(dispatcherHWnd, IdleTimerId);
+            SystemThemeWatcher.Refresh();
+
+            if (device is null || device.IsLost || device.IsRemoved())
+            {
+                ReleaseDevice();
+                device = new DirectDevice();
+            }
+
+            var opened = new PopupSession(this);
+            Volatile.Write(ref session, opened);
+
+            opened.TryOpen(new Rect(request.Anchor.X, request.Anchor.Y, 0, 0), request.Exclude, request.Owner, request.FromIcon);
         }
-
-        var opened = new PopupSession(this);
-        Volatile.Write(ref session, opened);
-
-        opened.TryOpen(new Rect(request.Anchor.X, request.Anchor.Y, 0, 0), request.Exclude, request.Owner);
+        catch (Exception ex)
+        {
+            RecordFailure(ex, request.Owner);
+        }
     }
 
     private void RunDeferred()
     {
-        while (_deferred.TryDequeue(out var action))
+        while (_deferred.TryDequeue(out var deferred))
         {
             try
             {
-                action();
+                deferred.Action();
             }
             catch (Exception ex)
             {
-                RecordFailure(ex);
+                RecordFailure(ex, deferred.Owner);
             }
         }
     }
@@ -266,33 +268,29 @@ internal sealed class PopupThread : IDisposable
                 PInvoke.TranslateMessage(ref message);
                 PInvoke.DispatchMessage(ref message);
 
-                ThrowIfFailed();
+                HandleFailures();
             }
 
-            ThrowIfFailed();
+            HandleFailures();
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             Volatile.Write(ref disposed, true);
             Teardown();
-
-            _stopped.TrySetException(ex);
-            if (Volatile.Read(ref waiters) > 0) return;
 
             throw;
         }
         finally
         {
             Teardown();
-            _stopped.TrySetResult();
         }
     }
 
-    private void RecordFailure(Exception exception)
+    private void RecordFailure(Exception exception, NotifyIcon? owner)
     {
         var list = failures ??= [];
         var first = list.Count == 0;
-        list.Add(exception);
+        list.Add((exception, owner));
 
         if (!first) return;
 
@@ -302,19 +300,29 @@ internal sealed class PopupThread : IDisposable
         }
         catch (Exception inner)
         {
-            list.Add(inner);
+            list.Add((inner, owner));
         }
     }
 
-    private void ThrowIfFailed()
+    /// <summary>
+    /// Raises <see cref="NotifyIcon.UnhandledException"/> for every exception of the last message, on the popup thread
+    /// </summary>
+    /// <remarks>
+    /// Runs at the top of the message loop, outside of window procedures. The first exception already closed the popup, so if all are handled the next popup starts fresh
+    /// </remarks>
+    private void HandleFailures()
     {
         if (failures is null || failures.Count == 0) return;
 
         var all = failures;
         failures = null;
 
-        if (all.Count == 1) ExceptionDispatchInfo.Throw(all[0]);
-        else throw new AggregateException(all);
+        foreach (var (exception, owner) in all)
+        {
+            if (!DirectPopupMenuHandler.TryReportException(owner, exception)) ExceptionDispatchInfo.Throw(exception);
+        }
+
+        if (session is null) ReleaseDevice();
     }
 
     private void ReleaseDevice()
@@ -332,7 +340,7 @@ internal sealed class PopupThread : IDisposable
         catch (Exception ex)
         {
             failures ??= [];
-            failures.Add(ex);
+            failures.Add((ex, null));
         }
 
         var hWnd = Volatile.Read(ref dispatcherHWnd);

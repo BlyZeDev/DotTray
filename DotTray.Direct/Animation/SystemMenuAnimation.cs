@@ -32,8 +32,6 @@ public sealed class SystemMenuAnimation : IAnimation
     /// <inheritdoc/>
     public void Apply(PopupAnimationContext context)
     {
-        ArgumentNullException.ThrowIfNull(context);
-
         if (context.Phase is not PopupAnimationPhase.Open || !IsEnabled(PInvoke.SPI_GETMENUANIMATION)) return;
 
         if (IsEnabled(PInvoke.SPI_GETMENUFADE)) FadeIn.Apply(context);

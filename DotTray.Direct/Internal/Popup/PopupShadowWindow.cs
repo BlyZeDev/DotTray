@@ -81,6 +81,14 @@ internal sealed class PopupShadowWindow : IDisposable
         Sync();
     }
 
+    public void Hide()
+    {
+        if (disposed) return;
+
+        shown = false;
+        Sync();
+    }
+
     public void Dispose()
     {
         if (disposed) return;

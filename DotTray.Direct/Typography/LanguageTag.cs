@@ -8,9 +8,9 @@ using System.Globalization;
 public readonly record struct LanguageTag
 {
     /// <summary>
-    /// The tag, eg. <c>en-US</c>
+    /// The tag, eg. <c>en-US</c> or empty for the invariant language
     /// </summary>
-    public readonly string Value { get; }
+    public readonly string Value => field ?? "";
 
     /// <summary>
     /// Creates the tag of <see cref="CultureInfo.CurrentUICulture"/>

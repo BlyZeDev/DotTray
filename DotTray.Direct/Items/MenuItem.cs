@@ -18,6 +18,14 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
     private const float ArrowWidthRatio = 0.6f;
     private const float StrokeScale = 1.5f;
 
+    /// <summary>
+    /// The width of the column at the start of the items for icons and check marks, the largest <see cref="MeasureLeadingColumn(MeasuringContext)"/> of a menu
+    /// </summary>
+    /// <remarks>
+    /// Lets own items line up with the texts of <see cref="MenuItem"/>s
+    /// </remarks>
+    public static readonly SharedMeasure<int> LeadingColumn = SharedMeasure.Max<MenuItem>(static (item, context) => item.MeasureLeadingColumn(context));
+
     private bool isFocused;
 
     /// <summary>
@@ -218,7 +226,7 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
     /// </summary>
     /// <param name="style">The style of the menu</param>
     /// <returns>The brush</returns>
-    protected virtual IDirectBrush GetCurrentBackground(PopupStyle style) => IsDisabled
+    protected IDirectBrush GetCurrentBackground(PopupStyle style) => IsDisabled
         ? (BackgroundDisabled ?? style.ItemBackgroundDisabled)
         : (isFocused ? (BackgroundHover ?? style.ItemBackgroundHover) : (Background ?? style.ItemBackground));
 
@@ -227,7 +235,7 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
     /// </summary>
     /// <param name="style">The style of the menu</param>
     /// <returns>The brush</returns>
-    protected virtual IDirectBrush GetCurrentForeground(PopupStyle style) => IsDisabled
+    protected IDirectBrush GetCurrentForeground(PopupStyle style) => IsDisabled
         ? (ForegroundDisabled ?? style.ItemForegroundDisabled)
         : (isFocused ? (ForegroundHover ?? style.ItemForegroundHover) : (Foreground ?? style.ItemForeground));
 
@@ -252,11 +260,11 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
     /// Measures the width the item needs at its start for an indicator like an icon or a check mark, 0 by default
     /// </summary>
     /// <remarks>
-    /// All <see cref="MenuItem"/>s of a menu get the largest of these widths, so their texts line up
+    /// All <see cref="MenuItem"/>s of a menu get the largest of these widths, see <see cref="LeadingColumn"/>
     /// </remarks>
     /// <param name="context">The measuring context</param>
     /// <returns>The width, in DIPs</returns>
-    internal protected virtual int MeasureLeadingColumn(MeasuringContext context) => 0;
+    protected virtual int MeasureLeadingColumn(MeasuringContext context) => 0;
 
     /// <inheritdoc/>
     /// <remarks>
@@ -266,9 +274,10 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
     {
         var style = context.Style;
         var content = MeasureContent(context);
+        var (leading, trailing) = MeasureColumns(context);
 
-        var width = style.ItemHorizontalPadding * 2 + LeadingSpan(context) + content.Width + TrailingSpan(context);
-        var height = Math.Max(content.Height, context.LeadingWidth) + style.ItemVerticalPadding * 2;
+        var width = style.ItemHorizontalPadding * 2 + Span(leading, style.ColumnSpacing) + content.Width + Span(trailing, style.ColumnSpacing * 2);
+        var height = Math.Max(content.Height, leading) + style.ItemVerticalPadding * 2;
 
         return new Dim(width, height);
     }
@@ -300,19 +309,89 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
     /// <summary>
     /// Draws the content, <see cref="Text"/> by default
     /// </summary>
-    /// <param name="context">The drawing context</param>
-    /// <param name="bounds">The bounds of the content</param>
-    protected virtual void DrawContent(DrawingContext context, Rect bounds) => DrawText(context, bounds, GetCurrentForeground(context.Style));
-
-    /// <summary>
-    /// Draws the end of the item, the submenu arrow or the <see cref="ShortcutText"/> by default
-    /// </summary>
     /// <remarks>
-    /// The bounds are mirrored in a right-to-left menu and empty if the item has neither
+    /// The default draws <see cref="Text"/> into <paramref name="bounds"/> and underlines the <see cref="AccessKey"/> while access keys are shown. Call it with smaller bounds to draw the text next to own content
     /// </remarks>
     /// <param name="context">The drawing context</param>
-    /// <param name="bounds">The bounds of the column</param>
-    protected virtual void DrawTrailingColumn(DrawingContext context, Rect bounds)
+    /// <param name="bounds">The bounds of the content</param>
+    protected virtual void DrawContent(DrawingContext context, Rect bounds)
+    {
+        int? underline = null;
+
+        if (context.MnemonicsVisible && AccessKey.HasValue)
+        {
+            var index = Text.IndexOf(AccessKey.Value, StringComparison.OrdinalIgnoreCase);
+            if (index >= 0) underline = index;
+        }
+
+        context.DrawText(bounds, Text, GetTextInfo(context.Style), GetCurrentForeground(context.Style), underline);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Draws the background, the leading column, the content and the trailing column
+    /// </remarks>
+    internal protected override void Draw(DrawingContext context)
+    {
+        var style = context.Style;
+        var bounds = context.ItemBounds;
+
+        DrawBackground(context, bounds);
+
+        var (leading, trailing) = MeasureColumns(context);
+        var padding = style.ItemHorizontalPadding;
+        var leadingSpan = Span(leading, style.ColumnSpacing);
+        var trailingSpan = Span(trailing, style.ColumnSpacing * 2);
+
+        var leadingBounds = new Rect(bounds.X + padding, bounds.Y, leading, bounds.Height);
+        var contentBounds = new Rect(bounds.X + padding + leadingSpan, bounds.Y, Math.Max(0, bounds.Width - padding * 2 - leadingSpan - trailingSpan), bounds.Height);
+        var trailingBounds = new Rect(bounds.Right - padding - trailing, bounds.Y, trailing, bounds.Height);
+
+        DrawLeadingColumn(context, context.Mirror(leadingBounds));
+        DrawContent(context, context.Mirror(contentBounds));
+        DrawTrailingColumn(context, context.Mirror(trailingBounds));
+    }
+
+    /// <summary>
+    /// Called for every interaction with the item, before <see cref="Interacted"/>
+    /// </summary>
+    /// <remarks>
+    /// Override to give an item its own behavior. Not called while the item is disabled
+    /// </remarks>
+    /// <param name="interaction">The interaction</param>
+    protected virtual void OnInteraction(ItemInteraction interaction) { }
+
+    void IInteractive.OnInteraction(ItemInteraction interaction)
+    {
+        if (IsDisabled)
+        {
+            if (interaction is FocusGained gained) gained.Handled = true;
+
+            return;
+        }
+
+        if (interaction is FocusGained or FocusLost)
+        {
+            isFocused = interaction is FocusGained;
+            Invalidate();
+        }
+
+        OnInteraction(interaction);
+        Interacted?.Invoke(interaction);
+    }
+
+    private (int Leading, int Trailing) MeasureColumns(ContextBase context)
+    {
+        var textInfo = GetTextInfo(context.Style);
+
+        var trailing = !Submenu.Items.IsEmpty ? GetArrowSize(context.GetFontMetrics(textInfo)).Width
+            : ShortcutText is not null ? context.MeasureText(ShortcutText, textInfo).Width
+            : 0f;
+
+        return (context.GetShared(LeadingColumn), (int)MathF.Ceiling(trailing));
+    }
+
+    private void DrawTrailingColumn(DrawingContext context, Rect bounds)
     {
         if (bounds.Width <= 0) return;
 
@@ -334,103 +413,8 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
         if (ShortcutText is null) return;
 
         var brush = IsDisabled ? (ForegroundDisabled ?? style.ItemForegroundDisabled) : style.ItemSecondaryForeground;
-        context.WriteRect(bounds, ShortcutText, textInfo with { Align = TextAlign.Right }, brush);
+        context.DrawText(bounds, ShortcutText, textInfo with { Align = TextAlign.Right }, brush);
     }
-
-    /// <summary>
-    /// Draws <see cref="Text"/> and underlines the <see cref="AccessKey"/> while access keys are shown
-    /// </summary>
-    /// <param name="context">The drawing context</param>
-    /// <param name="bounds">The bounds of the text</param>
-    /// <param name="brush">The brush of the text</param>
-    protected virtual void DrawText(DrawingContext context, Rect bounds, IDirectBrush brush)
-    {
-        int? underline = null;
-
-        if (context.MnemonicsVisible && AccessKey.HasValue)
-        {
-            var index = Text.IndexOf(AccessKey.Value, StringComparison.OrdinalIgnoreCase);
-            if (index >= 0) underline = index;
-        }
-
-        context.WriteRect(bounds, Text, GetTextInfo(context.Style), brush, underline);
-    }
-
-    /// <inheritdoc/>
-    /// <remarks>
-    /// Draws the background, the leading column, the content and the trailing column
-    /// </remarks>
-    internal protected override void Draw(DrawingContext context)
-    {
-        var style = context.Style;
-        var bounds = context.ItemBounds;
-
-        DrawBackground(context, bounds);
-
-        var padding = style.ItemHorizontalPadding;
-        var leading = LeadingSpan(context);
-        var trailingWidth = MeasureTrailing(context);
-        var trailing = TrailingSpan(context, trailingWidth);
-
-        var leadingBounds = new Rect(bounds.X + padding, bounds.Y, context.LeadingWidth, bounds.Height);
-        var contentBounds = new Rect(bounds.X + padding + leading, bounds.Y, Math.Max(0, bounds.Width - padding * 2 - leading - trailing), bounds.Height);
-        var trailingBounds = new Rect(bounds.Right - padding - trailingWidth, bounds.Y, trailingWidth, bounds.Height);
-
-        DrawLeadingColumn(context, context.Mirror(leadingBounds));
-        DrawContent(context, context.Mirror(contentBounds));
-        DrawTrailingColumn(context, context.Mirror(trailingBounds));
-    }
-
-    /// <summary>
-    /// Called for every interaction with the item, before <see cref="Interacted"/>
-    /// </summary>
-    /// <remarks>
-    /// Override to give an item its own behavior. Not called while the item is disabled
-    /// </remarks>
-    /// <param name="interaction">The interaction</param>
-    protected virtual void OnInteraction(ItemInteraction interaction) { }
-
-    void IInteractive.OnInteraction(ItemInteraction interaction)
-    {
-        if (IsDisabled)
-        {
-            switch (interaction)
-            {
-                case FocusGained gained: gained.Handled = true; break;
-                case MouseEntered entered: entered.Handled = true; break;
-            }
-
-            return;
-        }
-
-        switch (interaction)
-        {
-            case FocusGained:
-                isFocused = true;
-                Invalidate();
-                break;
-
-            case FocusLost:
-                isFocused = false;
-                Invalidate();
-                break;
-        }
-
-        OnInteraction(interaction);
-        Interacted?.Invoke(interaction);
-    }
-
-    private int MeasureTrailing(ContextBase context)
-    {
-        var textInfo = GetTextInfo(context.Style);
-
-        if (!Submenu.Items.IsEmpty) return (int)MathF.Ceiling(GetArrowSize(context.GetFontMetrics(textInfo)).Width);
-        if (ShortcutText is not null) return (int)MathF.Ceiling(context.MeasureText(ShortcutText, textInfo).Width);
-
-        return 0;
-    }
-
-    private int TrailingSpan(ContextBase context) => TrailingSpan(context, MeasureTrailing(context));
 
     private void SetVisual(ref IDirectBrush? field, IDirectBrush? value)
     {
@@ -440,9 +424,7 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
         Invalidate();
     }
 
-    private static int LeadingSpan(ContextBase context) => context.LeadingWidth > 0 ? context.LeadingWidth + context.Style.ColumnSpacing : 0;
-
-    private static int TrailingSpan(ContextBase context, int width) => width > 0 ? width + context.Style.ColumnSpacing * 2 : 0;
+    private static int Span(int width, int spacing) => width > 0 ? width + spacing : 0;
 
     private static DimF GetArrowSize(FontMetrics metrics)
     {

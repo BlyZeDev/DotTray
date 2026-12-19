@@ -42,5 +42,5 @@ public sealed class SolidColorBrush : IDirectBrush
     public override int GetHashCode() => Color.GetHashCode();
 
     /// <inheritdoc/>
-    public DirectBrush Create(DirectBrushContext context, RectF bounds) => new DirectBrush(context._surface.GetSolidBrush(Color), owned: false);
+    public DirectBrush Create(DirectBrushContext context, RectF bounds) => new DirectBrush(context.Surface.GetSolidBrush(Color), owned: false);
 }

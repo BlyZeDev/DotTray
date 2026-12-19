@@ -18,9 +18,9 @@ public sealed class Fade : IAnimation
     }
 
     /// <summary>
-    /// The easing
+    /// The easing, <see cref="Easing.Linear"/> by default
     /// </summary>
-    public required Easing Easing { get; init; }
+    public Easing Easing { get; init; } = Easing.Linear;
 
     /// <inheritdoc/>
     public void Apply(PopupAnimationContext context)

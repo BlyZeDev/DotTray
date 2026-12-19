@@ -99,7 +99,7 @@ public class IconItem : MenuItem
     /// <remarks>
     /// The leading column is as wide as the icon box
     /// </remarks>
-    internal protected override int MeasureLeadingColumn(MeasuringContext context) => IconSize ?? context.Style.IconSize;
+    protected override int MeasureLeadingColumn(MeasuringContext context) => IconSize ?? context.Style.IconSize;
 
     /// <inheritdoc/>
     protected override void DrawLeadingColumn(DrawingContext context, Rect bounds)

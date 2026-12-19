@@ -29,7 +29,7 @@ public sealed class SystemFont : Font
     /// </summary>
     /// <param name="family">The family name</param>
     /// <returns>Whether it is installed</returns>
-    public static bool Exists(string family) => !string.IsNullOrWhiteSpace(family) && SystemFamilyExists(family);
+    public static bool IsInstalled(string family) => !string.IsNullOrWhiteSpace(family) && SystemFamilyExists(family);
 
     /// <summary>
     /// Creates a font if <paramref name="family"/> is installed
@@ -39,7 +39,7 @@ public sealed class SystemFont : Font
     /// <returns>Whether the font was created</returns>
     public static bool TryCreate(string family, [NotNullWhen(true)] out SystemFont? font)
     {
-        font = Exists(family) ? new SystemFont(family) : null;
+        font = IsInstalled(family) ? new SystemFont(family) : null;
         return font is not null;
     }
 
