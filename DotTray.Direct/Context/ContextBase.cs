@@ -29,7 +29,7 @@ public abstract class ContextBase
     /// <remarks>
     /// Borrowed: don't release it and don't use it after the call
     /// </remarks>
-    [EditorBrowsable(EditorBrowsableState.Never)]
+    [EditorBrowsable(EditorBrowsableState.Advanced)]
     public nint NativeContext
     {
         get

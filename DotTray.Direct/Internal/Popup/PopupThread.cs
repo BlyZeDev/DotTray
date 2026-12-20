@@ -1,13 +1,11 @@
 ﻿namespace DotTray.Direct.Internal.Popup;
 
 using DotTray.Direct.Internal.Rendering;
-using DotTray.Direct.Primitives;
 using System.Collections.Concurrent;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
-using DeferredAction = (System.Action Action, DotTray.NotifyIcon? Owner);
-using Failure = (System.Exception Exception, DotTray.NotifyIcon? Owner);
-using OpenRequest = (Primitives.Pos Anchor, Primitives.Rect? Exclude, DotTray.NotifyIcon? Owner, bool FromIcon);
+using DeferredAction = (Action Action, NotifyIcon? Owner);
+using Failure = (Exception Exception, NotifyIcon? Owner);
 
 internal sealed class PopupThread : IDisposable
 {
@@ -16,6 +14,7 @@ internal sealed class PopupThread : IDisposable
     private const uint WM_APP_FORCEUPDATE = PInvoke.WM_APP + 0x2102;
     private const uint WM_APP_DISPOSE = PInvoke.WM_APP + 0x2103;
     private const uint WM_APP_DEFERRED = PInvoke.WM_APP + 0x2104;
+    private const uint WM_APP_REPLACE = PInvoke.WM_APP + 0x2105;
 
     private const nint IdleTimerId = 1;
     private const uint IdleTimeoutMilliseconds = 60_000;
@@ -26,6 +25,7 @@ internal sealed class PopupThread : IDisposable
     private readonly Lock _startLock = new Lock();
     private readonly ConcurrentQueue<OpenRequest> _openRequests = new ConcurrentQueue<OpenRequest>();
     private readonly ConcurrentQueue<DeferredAction> _deferred = new ConcurrentQueue<DeferredAction>();
+    private readonly ConcurrentQueue<PopupMenu> _replacedMenus = new ConcurrentQueue<PopupMenu>();
 
     private Thread? thread;
     private GCHandle dispatcherHandle;
@@ -50,12 +50,6 @@ internal sealed class PopupThread : IDisposable
 
     public PopupThread(DirectPopupMenuHandler handler) => Handler = handler;
 
-    /// <summary>
-    /// Records an exception of code that ran for the popup of <paramref name="owner"/>
-    /// </summary>
-    /// <remarks>
-    /// It is reported to <see cref="NotifyIcon.UnhandledException"/> of <paramref name="owner"/> once the message loop is back at the top
-    /// </remarks>
     public static void Fail(Exception exception, NotifyIcon? owner)
     {
         if (current is null) ExceptionDispatchInfo.Throw(exception);
@@ -63,9 +57,6 @@ internal sealed class PopupThread : IDisposable
         current.RecordFailure(exception, owner);
     }
 
-    /// <summary>
-    /// Records an exception of the dispatcher window, which runs for the open popup if there is one
-    /// </summary>
     public static void Fail(Exception exception)
     {
         if (current is null) ExceptionDispatchInfo.Throw(exception);
@@ -73,14 +64,26 @@ internal sealed class PopupThread : IDisposable
         current.RecordFailure(exception, current.session?.Owner);
     }
 
-    public void Open(Pos anchor, Rect? exclude, NotifyIcon? owner, bool fromIcon)
+    public void Open(OpenRequest request)
     {
         if (Volatile.Read(ref disposed)) return;
 
         EnsureStarted();
 
-        _openRequests.Enqueue((anchor, exclude, owner, fromIcon));
+        _openRequests.Enqueue(request);
         Post(WM_APP_OPEN);
+    }
+
+    public void ReplaceMenu(PopupMenu previous)
+    {
+        if (Volatile.Read(ref disposed) || Volatile.Read(ref dispatcherHWnd) == nint.Zero)
+        {
+            previous.DetachFromHandler();
+            return;
+        }
+
+        _replacedMenus.Enqueue(previous);
+        Post(WM_APP_REPLACE);
     }
 
     public void Close() => Post(WM_APP_CLOSE);
@@ -123,6 +126,7 @@ internal sealed class PopupThread : IDisposable
             case WM_APP_CLOSE: session?.Dismiss(); return 0;
             case WM_APP_FORCEUPDATE: session?.RequestRelayoutAll(); return 0;
             case WM_APP_DEFERRED: RunDeferred(); return 0;
+            case WM_APP_REPLACE: ReplaceMenus(); return 0;
 
             case WM_APP_DISPOSE:
                 session?.Abort();
@@ -201,7 +205,7 @@ internal sealed class PopupThread : IDisposable
     {
         if (Volatile.Read(ref disposed)) return;
 
-        session?.Abort();
+        var replaced = session;
 
         try
         {
@@ -210,18 +214,32 @@ internal sealed class PopupThread : IDisposable
 
             if (device is null || device.IsLost || device.IsRemoved())
             {
+                replaced?.Abort();
+                replaced = null;
+
                 ReleaseDevice();
                 device = new DirectDevice();
             }
 
-            var opened = new PopupSession(this);
+            var opened = new PopupSession(this, request);
             Volatile.Write(ref session, opened);
 
-            opened.TryOpen(new Rect(request.Anchor.X, request.Anchor.Y, 0, 0), request.Exclude, request.Owner, request.FromIcon);
+            opened.TryOpen(replaced);
         }
         catch (Exception ex)
         {
+            replaced?.Abort();
             RecordFailure(ex, request.Owner);
+        }
+    }
+
+    private void ReplaceMenus()
+    {
+        while (_replacedMenus.TryDequeue(out var previous))
+        {
+            if (session is { IsActive: true } active && ReferenceEquals(active.Menu, previous)) OpenCore(active.Request);
+
+            previous.DetachFromHandler();
         }
     }
 
@@ -263,7 +281,7 @@ internal sealed class PopupThread : IDisposable
 
         try
         {
-            while (PInvoke.GetMessage(out var message, nint.Zero, 0, 0))
+            while (PInvoke.GetMessage(out var message, nint.Zero, 0, 0) > 0)
             {
                 PInvoke.TranslateMessage(ref message);
                 PInvoke.DispatchMessage(ref message);
@@ -304,12 +322,6 @@ internal sealed class PopupThread : IDisposable
         }
     }
 
-    /// <summary>
-    /// Raises <see cref="NotifyIcon.UnhandledException"/> for every exception of the last message, on the popup thread
-    /// </summary>
-    /// <remarks>
-    /// Runs at the top of the message loop, outside of window procedures. The first exception already closed the popup, so if all are handled the next popup starts fresh
-    /// </remarks>
     private void HandleFailures()
     {
         if (failures is null || failures.Count == 0) return;
@@ -319,7 +331,10 @@ internal sealed class PopupThread : IDisposable
 
         foreach (var (exception, owner) in all)
         {
-            if (!DirectPopupMenuHandler.TryReportException(owner, exception)) ExceptionDispatchInfo.Throw(exception);
+            if (DirectPopupMenuHandler.TryReportException(owner, exception)) continue;
+
+            owner?.Dispose();
+            ExceptionDispatchInfo.Throw(exception);
         }
 
         if (session is null) ReleaseDevice();

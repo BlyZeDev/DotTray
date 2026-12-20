@@ -25,6 +25,7 @@ internal sealed class PopupWindow : IDisposable
     private const uint WheelPageScroll = uint.MaxValue;
 
     private const uint WM_APP_LAYOUT = PInvoke.WM_APP + 0x2000;
+    private const uint WM_APP_SYNC = PInvoke.WM_APP + 0x2001;
 
     private readonly PopupSession _session;
     private readonly PopupMenu _menu;
@@ -33,6 +34,7 @@ internal sealed class PopupWindow : IDisposable
     private readonly bool _selectFirstItem;
     private readonly float _dpi;
     private readonly float _scale;
+    private readonly int _threadId = Environment.CurrentManagedThreadId;
     private readonly DirectSurface _surface;
     private readonly HashSet<MenuItemBase> _prepared = new HashSet<MenuItemBase>(ReferenceEqualityComparer.Instance);
     private GCHandle handle;
@@ -46,6 +48,7 @@ internal sealed class PopupWindow : IDisposable
     private int wheelRemainder;
     private MenuItemBase? focused;
     private MenuItemBase? pointerItem;
+    private MenuItemBase? refusedPointerItem;
     private MenuItemBase? scheduledSubmenu;
     private (PopupWindow? Window, MenuItemBase? Owner) openSubmenu;
     private bool openTimerActive;
@@ -57,6 +60,8 @@ internal sealed class PopupWindow : IDisposable
     private PopupShadowWindow? shadowWindow;
     private Direction direction;
     private int layoutRequested;
+    private int syncRequested;
+    private bool syncing;
     private bool menuPrepared;
     private bool destroyed;
 
@@ -72,10 +77,7 @@ internal sealed class PopupWindow : IDisposable
 
     public bool IsRightToLeft => style.FlowDirection is FlowDirection.RightToLeft;
 
-    /// <summary>
-    /// The icon the popup is open for, see <see cref="PopupSession.Owner"/>
-    /// </summary>
-    public NotifyIcon? Owner => _session.Owner;
+    public NotifyIcon Owner => _session.Owner;
 
     public PopupWindow(PopupSession session, PopupWindow? parent, PopupMenu menu, Rect anchorScreenRect, Rect? exclude, bool selectFirstItem)
     {
@@ -119,7 +121,7 @@ internal sealed class PopupWindow : IDisposable
             _surface.Resize(content.Width, content.Height, _dpi);
 
             _menu.Updated += RequestLayout;
-            _menu.Invalidated += Invalidate;
+            _menu.Invalidated += OnMenuInvalidated;
 
             ApplyWindowPos(content, window);
         }
@@ -189,6 +191,17 @@ internal sealed class PopupWindow : IDisposable
         PInvoke.PostMessage(HWnd, WM_APP_LAYOUT, nint.Zero, nint.Zero);
     }
 
+    private void OnMenuInvalidated()
+    {
+        Invalidate();
+
+        if (syncing && Environment.CurrentManagedThreadId == _threadId) return;
+
+        if (Interlocked.Exchange(ref syncRequested, 1) != 0) return;
+
+        PInvoke.PostMessage(HWnd, WM_APP_SYNC, nint.Zero, nint.Zero);
+    }
+
     public void OnChildClosed(PopupWindow child)
     {
         if (!ReferenceEquals(openSubmenu.Window, child)) return;
@@ -211,6 +224,7 @@ internal sealed class PopupWindow : IDisposable
         {
             var previous = pointerItem;
             pointerItem = hit;
+            refusedPointerItem = null;
 
             if (previous is not null) Deliver(previous, MakeExited(previous, state));
 
@@ -226,6 +240,7 @@ internal sealed class PopupWindow : IDisposable
     public void HandlePointerLeft()
     {
         UpdateScrollHover(0);
+        refusedPointerItem = null;
 
         if (pointerItem is not null)
         {
@@ -272,9 +287,10 @@ internal sealed class PopupWindow : IDisposable
             return;
         }
 
-        Deliver(item, MakeUp(item, state, changed));
+        var up = MakeUp(item, state, changed);
+        Deliver(item, up);
 
-        if (changed is (MouseButtons.Left or MouseButtons.Right) && TryFocus(item, FocusSource.Mouse)) Activate(item, ActivationSource.Mouse, state.Modifiers, false);
+        if (!up.Handled && changed is (MouseButtons.Left or MouseButtons.Right) && TryFocus(item, FocusSource.Mouse)) Activate(item, ActivationSource.Mouse, state.Modifiers, false);
     }
 
     public void HandlePointerWheel(Pos screen, MouseButtons buttons, KeyModifiers modifiers, int delta, bool horizontal)
@@ -396,6 +412,7 @@ internal sealed class PopupWindow : IDisposable
             case PInvoke.WM_NCACTIVATE: return 1;
             case PInvoke.WM_SETCURSOR: PInvoke.SetCursor(PopupWindowClass.ArrowCursor); return 1;
             case WM_APP_LAYOUT: return HandleLayoutRequest();
+            case WM_APP_SYNC: return HandleSync();
             case PInvoke.WM_TIMER: return HandleTimer(wParam);
             case PInvoke.WM_ERASEBKGND: return 1;
             case PInvoke.WM_PAINT: return HandlePaint(hWnd);
@@ -544,6 +561,7 @@ internal sealed class PopupWindow : IDisposable
         if (focused is not null && layout.IndexOf(focused) < 0) focused = null;
         if (pointerItem is not null && layout.IndexOf(pointerItem) < 0) pointerItem = null;
         if (scheduledSubmenu is not null && layout.IndexOf(scheduledSubmenu) < 0) scheduledSubmenu = null;
+        if (refusedPointerItem is not null && layout.IndexOf(refusedPointerItem) < 0) refusedPointerItem = null;
     }
 
     private Pos CalculatePosition(Dim pixelSize, Rect workArea)
@@ -854,6 +872,32 @@ internal sealed class PopupWindow : IDisposable
         return 0;
     }
 
+    private nint HandleSync()
+    {
+        Volatile.Write(ref syncRequested, 0);
+
+        if (destroyed || !_session.IsActive) return 0;
+
+        syncing = true;
+
+        try
+        {
+            if (openSubmenu.Owner is { } owner && !HasSubmenu(owner)) CloseOpenSubmenu();
+
+            if (focused is null && refusedPointerItem is { } item && ReferenceEquals(item, pointerItem) && TryFocus(item, FocusSource.Mouse) && HasSubmenu(item))
+            {
+                scheduledSubmenu = item;
+                StartOpenTimer();
+            }
+        }
+        finally
+        {
+            syncing = false;
+        }
+
+        return 0;
+    }
+
     private nint HandlePaint(nint hWnd)
     {
         PInvoke.BeginPaint(hWnd, out var paint);
@@ -952,7 +996,7 @@ internal sealed class PopupWindow : IDisposable
         PInvoke.KillTimer(HWnd, HideTimerId);
 
         _menu.Updated -= RequestLayout;
-        _menu.Invalidated -= Invalidate;
+        _menu.Invalidated -= OnMenuInvalidated;
         style?.Changed -= RequestLayout;
 
         try
@@ -1030,6 +1074,8 @@ internal sealed class PopupWindow : IDisposable
         if (!TryFocus(item, FocusSource.Mouse))
         {
             ClearFocus();
+            refusedPointerItem = item;
+
             return;
         }
 
@@ -1063,6 +1109,7 @@ internal sealed class PopupWindow : IDisposable
 
         var previous = focused;
         focused = item;
+        refusedPointerItem = null;
 
         KillOpenTimer();
         scheduledSubmenu = null;
@@ -1344,7 +1391,7 @@ internal sealed class PopupWindow : IDisposable
         if (item is IInteractive interactive) interactive.OnInteraction(interaction);
     }
 
-    private static bool HasSubmenu(MenuItemBase item) => item is ISubmenuHost host && !host.Submenu.Items.IsEmpty;
+    private static bool HasSubmenu(MenuItemBase item) => item is ISubmenuHost host && host.CanOpenSubmenu && !host.Submenu.Items.IsEmpty;
 
     private readonly record struct PointerState(Pos Screen, Pos Dip, MouseButtons Buttons, KeyModifiers Modifiers);
 

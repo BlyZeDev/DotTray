@@ -4,7 +4,6 @@
     <Title>DotTray.Direct</Title>
     <Description>Highly customizable Windows notification icon popups powered by Direct2D</Description>
     <PackageTags>notify;notifyicon;notification;notificationicon;blyze;blyzedev;dottray;tray;trayicon;direct;direct2d;directwrite</PackageTags>
-    <PackageReleaseNotes>First release in lockstep with DotTray 4.0.0</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

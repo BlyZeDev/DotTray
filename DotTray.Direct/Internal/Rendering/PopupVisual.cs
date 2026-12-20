@@ -25,20 +25,28 @@ internal sealed class PopupVisual : IDisposable
     {
         _device = device;
 
-        _device.CreateTargetForHwnd(hWnd, 1, out _target);
-        _device.CreateVisual(out _outer);
-        _device.CreateVisual(out _inner);
-        _device.CreateScaleTransform(out _scale);
-        _device.CreateTranslateTransform(out _translate);
+        try
+        {
+            _device.CreateTargetForHwnd(hWnd, 1, out _target);
+            _device.CreateVisual(out _outer);
+            _device.CreateVisual(out _inner);
+            _device.CreateScaleTransform(out _scale);
+            _device.CreateTranslateTransform(out _translate);
 
-        _inner.SetContent(swapChain);
-        SetTransform(_inner, _translate);
-        SetTransform(_outer, _scale);
+            _inner.SetContent(swapChain);
+            SetTransform(_inner, _translate);
+            SetTransform(_outer, _scale);
 
-        _outer.AddVisual(_inner, 0, null);
-        _target.SetRoot(_outer);
+            _outer.AddVisual(_inner, 0, null);
+            _target.SetRoot(_outer);
 
-        _device.Commit();
+            _device.Commit();
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
     }
 
     public void Apply(PopupAnimationContext context, float scale, float contentX, float contentY)

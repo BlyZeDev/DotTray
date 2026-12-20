@@ -28,7 +28,7 @@ public sealed class Slide : IAnimation
     /// The distance in DIPs, or <see langword="null"/> for the size of the menu in the direction it slides, <see langword="null"/> by default
     /// </summary>
     /// <remarks>
-    /// Negative distance is <c>0</c>, <see cref="float.NaN"/> and <see cref="float.PositiveInfinity"/> / <see cref="float.PositiveInfinity"/> are <see langword="null"/>
+    /// Negative distance is <c>0</c>, <see cref="float.NaN"/> and <see cref="float.PositiveInfinity"/> / <see cref="float.NegativeInfinity"/> are <see langword="null"/>
     /// </remarks>
     public float? Distance
     {

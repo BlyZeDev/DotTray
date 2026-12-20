@@ -17,18 +17,14 @@ using System.Diagnostics.CodeAnalysis;
 /// </remarks>
 public sealed class PopupStyle
 {
-    private static readonly Lazy<PopupStyle> SystemDefault = new Lazy<PopupStyle>(static () => new PopupStyle().AdaptToSystemTheme());
-
-    private readonly Lock _syncRoot = new Lock();
-
-    private Action<PopupStyle, SystemTheme>? adaptation;
-    private volatile bool adapting;
-    private int batchDepth;
-    private bool changedInBatch;
+    private static readonly Lazy<PopupStyle> SystemDefault = new Lazy<PopupStyle>(static () =>
+    {
+        var style = new PopupStyle();
+        style.AdaptToSystemTheme();
+        return style;
+    });
 
     internal static PopupStyle Default => SystemDefault.Value;
-
-    internal event Action? Changed;
 
     /// <summary>
     /// The current theme of Windows
@@ -42,6 +38,22 @@ public sealed class PopupStyle
         }
     }
 
+    [ThreadStatic]
+    private static PopupStyle? themeWriter;
+
+    [ThreadStatic]
+    private static bool writingThemeDefaults;
+
+    private readonly Lock _syncRoot = new Lock();
+
+    private Action<PopupStyle, SystemTheme>? adaptation;
+    private volatile bool adapting;
+    private int batchDepth;
+    private bool changedInBatch;
+    private ThemedProperties overrides;
+
+    internal event Action? Changed;
+
     /// <summary>
     /// Whether the style follows the theme of Windows, see <see cref="AdaptToSystemTheme(Action{PopupStyle, SystemTheme}?)"/>
     /// </summary>
@@ -53,7 +65,7 @@ public sealed class PopupStyle
     public IDirectBrush Background
     {
         get;
-        set => Set(ref field, value);
+        set => Set(ref field, value, ThemedProperties.Background);
     }
 
     /// <summary>
@@ -62,7 +74,7 @@ public sealed class PopupStyle
     public IDirectBrush BorderBrush
     {
         get;
-        set => Set(ref field, value);
+        set => Set(ref field, value, ThemedProperties.BorderBrush);
     }
 
     /// <summary>
@@ -98,7 +110,7 @@ public sealed class PopupStyle
     public PopupShadow Shadow
     {
         get;
-        set => Set(ref field, value);
+        set => Set(ref field, value, ThemedProperties.Shadow);
     }
 
     /// <summary>
@@ -140,7 +152,7 @@ public sealed class PopupStyle
     public TextInfo TextInfo
     {
         get;
-        set => Set(ref field, value);
+        set => Set(ref field, value, ThemedProperties.TextInfo);
     }
 
     /// <summary>
@@ -149,7 +161,7 @@ public sealed class PopupStyle
     public IDirectBrush ItemBackground
     {
         get;
-        set => Set(ref field, value);
+        set => Set(ref field, value, ThemedProperties.ItemBackground);
     }
 
     /// <summary>
@@ -158,7 +170,7 @@ public sealed class PopupStyle
     public IDirectBrush ItemForeground
     {
         get;
-        set => Set(ref field, value);
+        set => Set(ref field, value, ThemedProperties.ItemForeground);
     }
 
     /// <summary>
@@ -167,7 +179,7 @@ public sealed class PopupStyle
     public IDirectBrush ItemBackgroundHover
     {
         get;
-        set => Set(ref field, value);
+        set => Set(ref field, value, ThemedProperties.ItemBackgroundHover);
     }
 
     /// <summary>
@@ -176,7 +188,7 @@ public sealed class PopupStyle
     public IDirectBrush ItemForegroundHover
     {
         get;
-        set => Set(ref field, value);
+        set => Set(ref field, value, ThemedProperties.ItemForegroundHover);
     }
 
     /// <summary>
@@ -185,7 +197,7 @@ public sealed class PopupStyle
     public IDirectBrush ItemBackgroundDisabled
     {
         get;
-        set => Set(ref field, value);
+        set => Set(ref field, value, ThemedProperties.ItemBackgroundDisabled);
     }
 
     /// <summary>
@@ -194,7 +206,7 @@ public sealed class PopupStyle
     public IDirectBrush ItemForegroundDisabled
     {
         get;
-        set => Set(ref field, value);
+        set => Set(ref field, value, ThemedProperties.ItemForegroundDisabled);
     }
 
     /// <summary>
@@ -203,7 +215,7 @@ public sealed class PopupStyle
     public IDirectBrush ItemSecondaryForeground
     {
         get;
-        set => Set(ref field, value);
+        set => Set(ref field, value, ThemedProperties.ItemSecondaryForeground);
     }
 
     /// <summary>
@@ -257,7 +269,7 @@ public sealed class PopupStyle
     public IDirectBrush SeparatorBrush
     {
         get;
-        set => Set(ref field, value);
+        set => Set(ref field, value, ThemedProperties.SeparatorBrush);
     }
 
     /// <summary>
@@ -277,20 +289,6 @@ public sealed class PopupStyle
         get;
         set => Set(ref field, Math.Max(0, value));
     } = 4;
-
-    /// <summary>
-    /// Creates a style that looks like a Windows 11 menu in the current theme
-    /// </summary>
-    /// <remarks>
-    /// Later theme changes are only followed after <see cref="AdaptToSystemTheme(Action{PopupStyle, SystemTheme}?)"/>
-    /// </remarks>
-    public PopupStyle()
-    {
-        SystemThemeWatcher.Refresh();
-
-        var appearance = SystemThemeWatcher.Current;
-        ApplyTheme(appearance.Theme, appearance);
-    }
 
     private PopupStyle(PopupStyle source)
     {
@@ -321,28 +319,54 @@ public sealed class PopupStyle
             SeparatorBrush = source.SeparatorBrush;
             SeparatorThickness = source.SeparatorThickness;
             SeparatorSpacing = source.SeparatorSpacing;
+
+            overrides = source.overrides;
         }
+    }
+
+    /// <summary>
+    /// Creates a style that looks like a Windows 11 menu in the current theme
+    /// </summary>
+    /// <remarks>
+    /// Later theme changes are only followed after <see cref="AdaptToSystemTheme(Action{PopupStyle, SystemTheme}?)"/>
+    /// </remarks>
+    public PopupStyle()
+    {
+        SystemThemeWatcher.Refresh();
+
+        var appearance = SystemThemeWatcher.Current;
+        ApplyTheme(appearance.Theme, appearance);
     }
 
     /// <summary>
     /// Applies the colors, shadow and text style of Windows 11 menus in <paramref name="theme"/>
     /// </summary>
     /// <remarks>
-    /// Sizes, corners and animations are kept. <see cref="SystemTheme.HighContrast"/> uses the colors of the active high contrast scheme
+    /// Replaces every value that depends on the theme, also the ones set before. Sizes, corners and animations are kept. <see cref="SystemTheme.HighContrast"/> uses the colors of the active high contrast scheme
     /// </remarks>
     /// <param name="theme">The theme</param>
     /// <exception cref="ArgumentOutOfRangeException"></exception>
-    public void ApplyTheme(SystemTheme theme) => ApplyTheme(Ensure.EnumIsValid(theme), SystemThemeWatcher.Current);
+    public void ApplyTheme(SystemTheme theme)
+    {
+        Ensure.EnumIsValid(theme);
+
+        lock (_syncRoot)
+        {
+            overrides = ThemedProperties.None;
+        }
+
+        ApplyTheme(theme, SystemThemeWatcher.Current);
+    }
 
     /// <summary>
     /// Makes the style follow the theme of Windows
     /// </summary>
     /// <remarks>
-    /// Applies the current theme with <see cref="ApplyTheme(SystemTheme)"/> right away and again whenever Windows switches between light, dark and high contrast or changes the menu font. <paramref name="configure"/> runs after each of these, on any thread
+    /// Applies the current theme right away and again whenever Windows switches between light, dark and high contrast or changes the menu font. <paramref name="configure"/> runs after each of these, on any thread.<br/>
+    /// Values set outside of <paramref name="configure"/> are kept when the theme changes, values set inside it follow the theme
     /// </remarks>
     /// <param name="configure">Changes the style after a theme was applied, eg. to use own colors per theme</param>
-    /// <returns>This style</returns>
-    public PopupStyle AdaptToSystemTheme(Action<PopupStyle, SystemTheme>? configure = null)
+    public void AdaptToSystemTheme(Action<PopupStyle, SystemTheme>? configure = null)
     {
         adaptation = configure;
         adapting = true;
@@ -351,7 +375,6 @@ public sealed class PopupStyle
         SystemThemeWatcher.Register(this);
 
         Adapt(SystemThemeWatcher.Current);
-        return this;
     }
 
     /// <summary>
@@ -383,7 +406,11 @@ public sealed class PopupStyle
         try
         {
             ApplyTheme(appearance.Theme, appearance);
-            adaptation?.Invoke(this, appearance.Theme);
+
+            using (new ThemeWriteScope(this, false))
+            {
+                adaptation?.Invoke(this, appearance.Theme);
+            }
         }
         finally
         {
@@ -410,51 +437,54 @@ public sealed class PopupStyle
 
         try
         {
-            TextInfo = CreateTextInfo(appearance);
-
-            switch (theme)
+            using (new ThemeWriteScope(this, true))
             {
-                case SystemTheme.Dark:
-                    Background = new SolidColorBrush(new Rgba(44, 44, 44));
-                    BorderBrush = new SolidColorBrush(new Rgba(255, 255, 255, 26));
-                    ItemBackground = SolidColorBrush.Transparent;
-                    ItemForeground = new SolidColorBrush(new Rgba(255, 255, 255));
-                    ItemBackgroundHover = new SolidColorBrush(new Rgba(255, 255, 255, 15));
-                    ItemForegroundHover = new SolidColorBrush(new Rgba(255, 255, 255));
-                    ItemBackgroundDisabled = SolidColorBrush.Transparent;
-                    ItemForegroundDisabled = new SolidColorBrush(new Rgba(255, 255, 255, 93));
-                    ItemSecondaryForeground = new SolidColorBrush(new Rgba(255, 255, 255, 197));
-                    SeparatorBrush = new SolidColorBrush(new Rgba(255, 255, 255, 21));
-                    Shadow = new PopupShadow(new Rgba(0, 0, 0, 120), 16f, new PosF(0f, 4f));
-                    break;
+                TextInfo = CreateTextInfo(appearance);
 
-                case SystemTheme.HighContrast:
-                    Background = new SolidColorBrush(appearance.MenuColor);
-                    BorderBrush = new SolidColorBrush(appearance.MenuTextColor);
-                    ItemBackground = SolidColorBrush.Transparent;
-                    ItemForeground = new SolidColorBrush(appearance.MenuTextColor);
-                    ItemBackgroundHover = new SolidColorBrush(appearance.HighlightColor);
-                    ItemForegroundHover = new SolidColorBrush(appearance.HighlightTextColor);
-                    ItemBackgroundDisabled = SolidColorBrush.Transparent;
-                    ItemForegroundDisabled = new SolidColorBrush(appearance.GrayTextColor);
-                    ItemSecondaryForeground = new SolidColorBrush(appearance.MenuTextColor);
-                    SeparatorBrush = new SolidColorBrush(appearance.MenuTextColor);
-                    Shadow = PopupShadow.None;
-                    break;
+                switch (theme)
+                {
+                    case SystemTheme.Dark:
+                        Background = new SolidColorBrush(new Rgba(44, 44, 44));
+                        BorderBrush = new SolidColorBrush(new Rgba(255, 255, 255, 26));
+                        ItemBackground = SolidColorBrush.Transparent;
+                        ItemForeground = new SolidColorBrush(new Rgba(255, 255, 255));
+                        ItemBackgroundHover = new SolidColorBrush(new Rgba(255, 255, 255, 15));
+                        ItemForegroundHover = new SolidColorBrush(new Rgba(255, 255, 255));
+                        ItemBackgroundDisabled = SolidColorBrush.Transparent;
+                        ItemForegroundDisabled = new SolidColorBrush(new Rgba(255, 255, 255, 93));
+                        ItemSecondaryForeground = new SolidColorBrush(new Rgba(255, 255, 255, 197));
+                        SeparatorBrush = new SolidColorBrush(new Rgba(255, 255, 255, 21));
+                        Shadow = new PopupShadow(new Rgba(0, 0, 0, 120), 16f, new PosF(0f, 4f));
+                        break;
 
-                default:
-                    Background = new SolidColorBrush(new Rgba(249, 249, 249));
-                    BorderBrush = new SolidColorBrush(new Rgba(0, 0, 0, 26));
-                    ItemBackground = SolidColorBrush.Transparent;
-                    ItemForeground = new SolidColorBrush(new Rgba(0, 0, 0, 228));
-                    ItemBackgroundHover = new SolidColorBrush(new Rgba(0, 0, 0, 13));
-                    ItemForegroundHover = new SolidColorBrush(new Rgba(0, 0, 0, 228));
-                    ItemBackgroundDisabled = SolidColorBrush.Transparent;
-                    ItemForegroundDisabled = new SolidColorBrush(new Rgba(0, 0, 0, 92));
-                    ItemSecondaryForeground = new SolidColorBrush(new Rgba(0, 0, 0, 158));
-                    SeparatorBrush = new SolidColorBrush(new Rgba(0, 0, 0, 15));
-                    Shadow = new PopupShadow(new Rgba(0, 0, 0, 60), 16f, new PosF(0f, 4f));
-                    break;
+                    case SystemTheme.HighContrast:
+                        Background = new SolidColorBrush(appearance.MenuColor);
+                        BorderBrush = new SolidColorBrush(appearance.MenuTextColor);
+                        ItemBackground = SolidColorBrush.Transparent;
+                        ItemForeground = new SolidColorBrush(appearance.MenuTextColor);
+                        ItemBackgroundHover = new SolidColorBrush(appearance.HighlightColor);
+                        ItemForegroundHover = new SolidColorBrush(appearance.HighlightTextColor);
+                        ItemBackgroundDisabled = SolidColorBrush.Transparent;
+                        ItemForegroundDisabled = new SolidColorBrush(appearance.GrayTextColor);
+                        ItemSecondaryForeground = new SolidColorBrush(appearance.MenuTextColor);
+                        SeparatorBrush = new SolidColorBrush(appearance.MenuTextColor);
+                        Shadow = PopupShadow.None;
+                        break;
+
+                    default:
+                        Background = new SolidColorBrush(new Rgba(249, 249, 249));
+                        BorderBrush = new SolidColorBrush(new Rgba(0, 0, 0, 26));
+                        ItemBackground = SolidColorBrush.Transparent;
+                        ItemForeground = new SolidColorBrush(new Rgba(0, 0, 0, 228));
+                        ItemBackgroundHover = new SolidColorBrush(new Rgba(0, 0, 0, 13));
+                        ItemForegroundHover = new SolidColorBrush(new Rgba(0, 0, 0, 228));
+                        ItemBackgroundDisabled = SolidColorBrush.Transparent;
+                        ItemForegroundDisabled = new SolidColorBrush(new Rgba(0, 0, 0, 92));
+                        ItemSecondaryForeground = new SolidColorBrush(new Rgba(0, 0, 0, 158));
+                        SeparatorBrush = new SolidColorBrush(new Rgba(0, 0, 0, 15));
+                        Shadow = new PopupShadow(new Rgba(0, 0, 0, 60), 16f, new PosF(0f, 4f));
+                        break;
+                }
             }
         }
         finally
@@ -462,13 +492,6 @@ public sealed class PopupStyle
             EndBatch();
         }
     }
-
-    private static TextInfo CreateTextInfo(SystemAppearance appearance) => TextInfo.Default with
-    {
-        Font = SystemFont.TryCreate(appearance.MenuFontFamily, out var font) ? font : SystemFont.Default,
-        Size = appearance.MenuFontSize,
-        Weight = new FontWeight(appearance.MenuFontWeight)
-    };
 
     private void BeginBatch()
     {
@@ -491,10 +514,17 @@ public sealed class PopupStyle
         if (raise) Changed?.Invoke();
     }
 
-    private void Set<T>(ref T storage, T value)
+    private void Set<T>(ref T storage, T value, ThemedProperties property = ThemedProperties.None)
     {
         lock (_syncRoot)
         {
+            if (property != ThemedProperties.None)
+            {
+                if (!ReferenceEquals(themeWriter, this)) overrides |= property;
+                else if (!writingThemeDefaults) overrides &= ~property;
+                else if ((overrides & property) != 0) return;
+            }
+
             if (EqualityComparer<T>.Default.Equals(storage, value)) return;
             storage = value;
 
@@ -506,5 +536,51 @@ public sealed class PopupStyle
         }
 
         Changed?.Invoke();
+    }
+
+    private static TextInfo CreateTextInfo(SystemAppearance appearance) => TextInfo.Default with
+    {
+        Font = SystemFont.TryCreate(appearance.MenuFontFamily, out var font) ? font : SystemFont.Default,
+        Size = appearance.MenuFontSize,
+        Weight = new FontWeight(appearance.MenuFontWeight)
+    };
+
+    private readonly ref struct ThemeWriteScope
+    {
+        private readonly PopupStyle? _previousWriter;
+        private readonly bool _previousDefaults;
+
+        public ThemeWriteScope(PopupStyle style, bool defaults)
+        {
+            _previousWriter = themeWriter;
+            _previousDefaults = writingThemeDefaults;
+
+            themeWriter = style;
+            writingThemeDefaults = defaults;
+        }
+
+        public void Dispose()
+        {
+            themeWriter = _previousWriter;
+            writingThemeDefaults = _previousDefaults;
+        }
+    }
+
+    [Flags]
+    private enum ThemedProperties
+    {
+        None = 0,
+        Background = 1 << 0,
+        BorderBrush = 1 << 1,
+        Shadow = 1 << 2,
+        TextInfo = 1 << 3,
+        ItemBackground = 1 << 4,
+        ItemForeground = 1 << 5,
+        ItemBackgroundHover = 1 << 6,
+        ItemForegroundHover = 1 << 7,
+        ItemBackgroundDisabled = 1 << 8,
+        ItemForegroundDisabled = 1 << 9,
+        ItemSecondaryForeground = 1 << 10,
+        SeparatorBrush = 1 << 11
     }
 }

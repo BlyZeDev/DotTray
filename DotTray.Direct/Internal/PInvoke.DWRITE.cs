@@ -49,5 +49,5 @@ internal static partial class PInvoke
     public const int DWRITE_FONT_STRETCH_ULTRA_EXPANDED = 9;
 
     [LibraryImport(DWRITE)]
-    public static partial int DWriteCreateFactory(uint factoryType, in Guid iid, [MarshalUsing(typeof(ComInterfaceMarshaller<IDWriteFactory>))] out IDWriteFactory factory);
+    public static partial int DWriteCreateFactory(uint factoryType, in Guid iid, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDWriteFactory>))] out IDWriteFactory factory);
 }

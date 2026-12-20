@@ -31,10 +31,10 @@ public class PopupMenu
     public MenuItemCollection Items { get; }
 
     /// <summary>
-    /// The style of the menu and its items, or <see langword="null"/> to use the style of the parent menu
+    /// The style of the menu and its items, or <see langword="null"/> to use the style of the parent
     /// </summary>
     /// <remarks>
-    /// A root menu without a style looks like a Windows 11 menu and follows the theme of Windows. A style can be shared by several menus, open menus update when it changes
+    /// The parent of the root menu is <see cref="DirectPopupMenuHandler.Style"/>
     /// </remarks>
     public PopupStyle? Style
     {
@@ -54,12 +54,12 @@ public class PopupMenu
     /// <remarks>
     /// The place to create or refresh <see cref="Items"/>, also those of submenus: submenus are measured with this menu, so an item must know whether its submenu is empty. If <see cref="Items"/> is empty afterwards, no window is shown but <see cref="Closed"/> is still raised
     /// </remarks>
-    public event Action? Opening;
+    public event Action<PopupMenu>? Opening;
 
     /// <summary>
     /// Raised whenever the menu has closed, exactly once after each <see cref="Opening"/>
     /// </summary>
-    public event Action? Closed;
+    public event Action<PopupMenu>? Closed;
 
     /// <summary>
     /// Creates an empty menu
@@ -148,9 +148,9 @@ public class PopupMenu
 
     internal void RenderBorder(DrawingContext context, Rect bounds) => DrawBorder(context, bounds);
 
-    internal void RaiseOpening() => Opening?.Invoke();
+    internal void RaiseOpening() => Opening?.Invoke(this);
 
-    internal void RaiseClosed() => Closed?.Invoke();
+    internal void RaiseClosed() => Closed?.Invoke(this);
 
     internal void RaiseUpdated()
     {
@@ -160,7 +160,7 @@ public class PopupMenu
 
     internal void RaiseInvalidated() => Invalidated?.Invoke();
 
-    internal PopupStyle ResolveStyle() => Style ?? parentMenu?.ResolveStyle() ?? PopupStyle.Default;
+    internal PopupStyle ResolveStyle() => Style ?? parentMenu?.ResolveStyle() ?? Volatile.Read(ref handler)?.Style ?? PopupStyle.Default;
 
     internal void AttachToItem(PopupMenu parentMenu, MenuItemBase item)
     {

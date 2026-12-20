@@ -24,13 +24,13 @@ public sealed record ImageOptions
     } = 1f;
 
     /// <summary>
-    /// The interpolation when the image is scaled
+    /// The interpolation when the image is scaled, <see cref="InterpolationMode.HighQualityCubic"/> by default
     /// </summary>
     public InterpolationMode InterpolationMode
     {
         get;
         init => field = Ensure.EnumIsValid(value);
-    } = InterpolationMode.Linear;
+    } = InterpolationMode.HighQualityCubic;
 
     /// <summary>
     /// A brush drawn over the image within its shape, or <see langword="null"/> for none

@@ -1,15 +1,24 @@
 ﻿[assembly: System.Runtime.Versioning.SupportedOSPlatform("windows")]
 namespace DotTrayTests;
 
-using System.Threading.Tasks;
-
 sealed class Program
 {
     static async Task Main()
     {
-        //await DotTrayTest.TestAsync();
-        await DotTrayDirectTest.TestAsync();
+        Console.WriteLine("1: DotTray Tests");
+        Console.WriteLine("2: DotTray Direct Tests");
+        Console.WriteLine();
 
-        Console.ReadLine();
+        Console.Write("Zahl: ");
+        var key = Console.ReadKey();
+
+        Console.WriteLine();
+        Console.WriteLine();
+
+        switch (key.KeyChar)
+        {
+            case '1': await DotTrayTest.TestAsync(); break;
+            case '2': await DotTrayDirectTest.TestAsync(); break;
+        }
     }
 }

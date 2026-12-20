@@ -40,13 +40,13 @@ internal unsafe partial interface ID2D1RenderTarget : ID2D1Resource
     void CreateBitmapFromWicBitmap_Unbound();
     void CreateSharedBitmap_Unbound();
     void CreateBitmapBrush_Unbound();
-    void CreateSolidColorBrush(in ColorF color, nint brushProperties, out ID2D1SolidColorBrush brush);
+    void CreateSolidColorBrush(in ColorF color, nint brushProperties, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<ID2D1SolidColorBrush>))] out ID2D1SolidColorBrush brush);
     [PreserveSig]
     int CreateGradientStopCollection(GradientStopF* stops, uint stopsCount, uint gamma, uint extendMode, out nint collection);
     [PreserveSig]
-    int CreateLinearGradientBrush(in LinearGradientBrushProperties properties, nint brushProperties, nint stopCollection, out ID2D1Brush brush);
+    int CreateLinearGradientBrush(in LinearGradientBrushProperties properties, nint brushProperties, nint stopCollection, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<ID2D1Brush>))] out ID2D1Brush brush);
     [PreserveSig]
-    int CreateRadialGradientBrush(in RadialGradientBrushProperties properties, nint brushProperties, nint stopCollection, out ID2D1Brush brush);
+    int CreateRadialGradientBrush(in RadialGradientBrushProperties properties, nint brushProperties, nint stopCollection, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<ID2D1Brush>))] out ID2D1Brush brush);
     void CreateCompatibleRenderTarget_Unbound();
     void CreateLayer_Unbound();
     void CreateMesh_Unbound();
@@ -174,7 +174,7 @@ internal unsafe partial interface ID2D1DeviceContext : ID2D1RenderTarget
 [Guid("47dd575d-ac05-4cdd-8049-9b02cd16f44c")]
 internal partial interface ID2D1Device : ID2D1Resource
 {
-    void CreateDeviceContext(uint options, out ID2D1DeviceContext deviceContext);
+    void CreateDeviceContext(uint options, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<ID2D1DeviceContext>))] out ID2D1DeviceContext deviceContext);
 }
 
 [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper)]
@@ -184,13 +184,13 @@ internal partial interface ID2D1Factory
     void ReloadSystemMetrics_Unbound();
     void GetDesktopDpi_Unbound();
     void CreateRectangleGeometry_Unbound();
-    void CreateRoundedRectangleGeometry(in RoundedRectF roundedRectangle, out ID2D1RoundedRectangleGeometry geometry);
+    void CreateRoundedRectangleGeometry(in RoundedRectF roundedRectangle, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<ID2D1RoundedRectangleGeometry>))] out ID2D1RoundedRectangleGeometry geometry);
     void CreateEllipseGeometry_Unbound();
     void CreateGeometryGroup_Unbound();
     void CreateTransformedGeometry_Unbound();
 
-    void CreatePathGeometry(out ID2D1PathGeometry geometry);
-    void CreateStrokeStyle(in StrokeStyleProperties properties, nint dashes, uint dashesCount, out ID2D1StrokeStyle strokeStyle);
+    void CreatePathGeometry([MarshalUsing(typeof(UniqueComInterfaceMarshaller<ID2D1PathGeometry>))] out ID2D1PathGeometry geometry);
+    void CreateStrokeStyle(in StrokeStyleProperties properties, nint dashes, uint dashesCount, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<ID2D1StrokeStyle>))] out ID2D1StrokeStyle strokeStyle);
 }
 
 [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper)]
@@ -220,7 +220,7 @@ internal partial interface ID2D1Geometry : ID2D1Resource
 [Guid("2cd906a5-12e2-11dc-9fed-001143a055f9")]
 internal partial interface ID2D1PathGeometry : ID2D1Geometry
 {
-    void Open(out ID2D1GeometrySink sink);
+    void Open([MarshalUsing(typeof(UniqueComInterfaceMarshaller<ID2D1GeometrySink>))] out ID2D1GeometrySink sink);
 }
 
 [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper)]

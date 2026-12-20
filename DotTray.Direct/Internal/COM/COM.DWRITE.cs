@@ -9,12 +9,12 @@ using System.Runtime.InteropServices.Marshalling;
 internal partial interface IDWriteFactory
 {
     [PreserveSig]
-    int GetSystemFontCollection(out IDWriteFontCollection fontCollection, int checkForUpdates);
+    int GetSystemFontCollection([MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDWriteFontCollection>))] out IDWriteFontCollection fontCollection, int checkForUpdates);
     void CreateCustomFontCollection_Unbound();
     void RegisterFontCollectionLoader_Unbound();
     void UnregisterFontCollectionLoader_Unbound();
     [PreserveSig]
-    int CreateFontFileReference(string filePath, nint lastWriteTime, out IDWriteFontFile fontFile);
+    int CreateFontFileReference(string filePath, nint lastWriteTime, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDWriteFontFile>))] out IDWriteFontFile fontFile);
     void CreateCustomFontFileReference_Unbound();
     void CreateFontFace_Unbound();
     void CreateRenderingParams_Unbound();
@@ -23,12 +23,12 @@ internal partial interface IDWriteFactory
     void RegisterFontFileLoader_Unbound();
     void UnregisterFontFileLoader_Unbound();
 
-    void CreateTextFormat(string fontFamilyName, IDWriteFontCollection? fontCollection, int fontWeight, int fontStyle, int fontStretch, float fontSize, string localeName, out IDWriteTextFormat textFormat);
+    void CreateTextFormat(string fontFamilyName, IDWriteFontCollection? fontCollection, int fontWeight, int fontStyle, int fontStretch, float fontSize, string localeName, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDWriteTextFormat>))] out IDWriteTextFormat textFormat);
 
     void CreateTypography_Unbound();
     void GetGdiInterop_Unbound();
 
-    void CreateTextLayout(string text, uint length, IDWriteTextFormat textFormat, float maxWidth, float maxHeight, out IDWriteTextLayout textLayout);
+    void CreateTextLayout(string text, uint length, IDWriteTextFormat textFormat, float maxWidth, float maxHeight, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDWriteTextLayout>))] out IDWriteTextLayout textLayout);
     void CreateGdiCompatibleTextLayout_Unbound();
     void CreateEllipsisTrimmingSign_Unbound();
     void CreateTextAnalyzer_Unbound();
@@ -64,15 +64,15 @@ internal partial interface IDWriteFactory3 : IDWriteFactory2
     void CreateFontFaceReferenceFromFile_Unbound();
 
     [PreserveSig]
-    int CreateFontFaceReference(string filePath, nint lastWriteTime, uint faceIndex, uint simulations, out IDWriteFontFaceReference fontFaceReference);
+    int CreateFontFaceReference(string filePath, nint lastWriteTime, uint faceIndex, uint simulations, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDWriteFontFaceReference>))] out IDWriteFontFaceReference fontFaceReference);
 
     void GetSystemFontSet_Unbound();
 
     [PreserveSig]
-    int CreateFontSetBuilder(out IDWriteFontSetBuilder fontSetBuilder);
+    int CreateFontSetBuilder([MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDWriteFontSetBuilder>))] out IDWriteFontSetBuilder fontSetBuilder);
 
     [PreserveSig]
-    int CreateFontCollectionFromFontSet(IDWriteFontSet fontSet, out IDWriteFontCollection fontCollection);
+    int CreateFontCollectionFromFontSet(IDWriteFontSet fontSet, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDWriteFontCollection>))] out IDWriteFontCollection fontCollection);
 }
 
 [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper)]
@@ -154,7 +154,7 @@ internal partial interface IDWriteFontCollection
     uint GetFontFamilyCount();
 
     [PreserveSig]
-    int GetFontFamily(uint index, out IDWriteFontFamily fontFamily);
+    int GetFontFamily(uint index, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDWriteFontFamily>))] out IDWriteFontFamily fontFamily);
 
     [PreserveSig]
     int FindFamilyName(string familyName, out uint index, out int exists);
@@ -176,10 +176,10 @@ internal partial interface IDWriteFontList
 internal partial interface IDWriteFontFamily : IDWriteFontList
 {
     [PreserveSig]
-    int GetFamilyNames(out IDWriteLocalizedStrings names);
+    int GetFamilyNames([MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDWriteLocalizedStrings>))] out IDWriteLocalizedStrings names);
 
     [PreserveSig]
-    int GetFirstMatchingFont(uint weight, uint stretch, uint style, out IDWriteFont font);
+    int GetFirstMatchingFont(uint weight, uint stretch, uint style, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDWriteFont>))] out IDWriteFont font);
 
     void GetMatchingFonts_Unbound();
 }
@@ -260,5 +260,5 @@ internal partial interface IDWriteFontSetBuilder
     void AddFontSet_Unbound();
 
     [PreserveSig]
-    int CreateFontSet(out IDWriteFontSet fontSet);
+    int CreateFontSet([MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDWriteFontSet>))] out IDWriteFontSet fontSet);
 }

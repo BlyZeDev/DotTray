@@ -72,7 +72,7 @@ public sealed record TextInfo
     {
         get;
         init => field = Ensure.EnumIsValid(value);
-    } = TextAlign.Left;
+    } = TextAlign.Start;
 
     /// <summary>
     /// The language for formatting and glyph selection

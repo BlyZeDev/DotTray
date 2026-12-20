@@ -9,6 +9,15 @@
 public interface ISubmenuHost : IInteractive
 {
     /// <summary>
+    /// Whether <see cref="Submenu"/> can open right now, <see langword="true"/> by default
+    /// </summary>
+    /// <remarks>
+    /// While it is <see langword="false"/>, the item behaves like an item with an empty submenu: activating it closes the menu and delivers <see cref="Interaction.Activated"/>, unless <see cref="Interaction.Activating"/> is handled
+    /// </remarks>
+    bool CanOpenSubmenu => true;
+
+
+    /// <summary>
     /// The submenu of the item
     /// </summary>
     /// <remarks>

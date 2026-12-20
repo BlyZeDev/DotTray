@@ -28,16 +28,26 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
 
     private bool isFocused;
 
+    bool ISubmenuHost.CanOpenSubmenu => CanOpenSubmenu;
+
     /// <summary>
     /// Whether the item has the focus
     /// </summary>
     protected bool IsFocused => isFocused;
 
     /// <summary>
+    /// Whether <see cref="Submenu"/> can open right now, <see langword="true"/> while the item is enabled by default
+    /// </summary>
+    /// <remarks>
+    /// Read on the popup thread whenever the submenu is about to open, see <see cref="ISubmenuHost.CanOpenSubmenu"/>
+    /// </remarks>
+    protected virtual bool CanOpenSubmenu => !IsDisabled;
+
+    /// <summary>
     /// Called on the popup thread for every interaction with the item, after <see cref="OnInteraction(ItemInteraction)"/>
     /// </summary>
     /// <remarks>
-    /// React to <see cref="Activated"/> for clicks, it arrives after the menu closed. To keep the menu open, set <see cref="Activating.Handled"/>. Not called while the item is disabled
+    /// One handler per item, eg. <c>item.Interacted = interaction => interaction.OnActivated(_ => ...);</c>, see <see cref="InteractionExtensions"/>
     /// </remarks>
     public Action<ItemInteraction>? Interacted { get; set; }
 
@@ -147,6 +157,9 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
     /// <summary>
     /// Whether the item is disabled
     /// </summary>
+    /// <remarks>
+    /// A disabled item refuses the focus and its submenu doesn't open. If it is disabled while it has the focus, it keeps it until the focus moves on: it is drawn as disabled and can't be activated, and it is highlighted again if it is enabled before that
+    /// </remarks>
     public bool IsDisabled
     {
         get;
@@ -155,7 +168,6 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
             if (field == value) return;
 
             field = value;
-            if (field) isFocused = false;
             Invalidate();
         }
     }
@@ -363,21 +375,31 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
 
     void IInteractive.OnInteraction(ItemInteraction interaction)
     {
+        if (interaction is FocusLost && isFocused)
+        {
+            isFocused = false;
+            Invalidate();
+        }
+
         if (IsDisabled)
         {
-            if (interaction is FocusGained gained) gained.Handled = true;
+            switch (interaction)
+            {
+                case FocusGained gained: gained.Handled = true; break;
+                case Activating activating: activating.Handled = true; break;
+            }
 
             return;
         }
 
-        if (interaction is FocusGained or FocusLost)
-        {
-            isFocused = interaction is FocusGained;
-            Invalidate();
-        }
-
         OnInteraction(interaction);
         Interacted?.Invoke(interaction);
+
+        if (interaction is FocusGained { Handled: false })
+        {
+            isFocused = true;
+            Invalidate();
+        }
     }
 
     private (int Leading, int Trailing) MeasureColumns(ContextBase context)
@@ -413,7 +435,7 @@ public class MenuItem : MenuItemBase, ISubmenuHost, IMnemonicHost
         if (ShortcutText is null) return;
 
         var brush = IsDisabled ? (ForegroundDisabled ?? style.ItemForegroundDisabled) : style.ItemSecondaryForeground;
-        context.DrawText(bounds, ShortcutText, textInfo with { Align = TextAlign.Right }, brush);
+        context.DrawText(bounds, ShortcutText, textInfo with { Align = TextAlign.End }, brush);
     }
 
     private void SetVisual(ref IDirectBrush? field, IDirectBrush? value)

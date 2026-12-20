@@ -29,66 +29,83 @@ internal sealed class PopupSession
 
     public bool MnemonicsVisible { get; private set; }
 
-    /// <summary>
-    /// The icon the popup is open for, which gets the exceptions of its callbacks, or <see langword="null"/> for none
-    /// </summary>
-    public NotifyIcon? Owner { get; private set; }
+    public OpenRequest Request { get; private set; }
 
-    public PopupSession(PopupThread owner) => _owner = owner;
+    public PopupMenu Menu { get; }
 
-    public bool TryOpen(Rect anchor, Rect? exclude, NotifyIcon? owner, bool fromIcon)
+    public NotifyIcon Owner => Request.Owner;
+
+    public PopupSession(PopupThread owner, OpenRequest request)
     {
-        Owner = owner;
+        _owner = owner;
 
-        ownerHWnd = fromIcon ? owner?.NativeWindowHandle ?? nint.Zero : nint.Zero;
+        Request = request;
+        Menu = owner.Handler.Menu;
+    }
 
-        var menu = Handler.Menu;
-        menu.RaiseOpening();
-
-        if (menu.Items.IsEmpty)
+    public bool TryOpen(PopupSession? replaced)
+    {
+        try
         {
-            menu.RaiseClosed();
-            _owner.OnSessionEnded(this);
-            return false;
+            ownerHWnd = Request.FromIcon ? Owner.NativeWindowHandle : nint.Zero;
+
+            RaiseOpening(Menu);
+
+            if (Menu.Items.IsEmpty)
+            {
+                Menu.RaiseClosed();
+                _owner.OnSessionEnded(this);
+                return false;
+            }
+
+            Volatile.Write(ref active, true);
+
+            MnemonicsVisible = Request.FromKeyboard || PopupInput.KeyboardCuesAlwaysVisible();
+
+            PInvoke.GetCursorPos(out var cursor);
+            initialCursor = new Pos(cursor.X, cursor.Y);
+
+            var anchor = Request.Anchor ?? initialCursor;
+            Request = Request with { Anchor = anchor };
+
+            var root = new PopupWindow(this, null, Menu, new Rect(anchor.X, anchor.Y, 0, 0), Request.Exclude, Request.FromKeyboard);
+            _windows.Add(root);
+
+            root.Show(true);
+
+            PInvoke.SetForegroundWindow(root.HWnd);
+            if (PInvoke.GetForegroundWindow() != root.HWnd)
+            {
+                Abort();
+                return false;
+            }
+
+            replaced?.Abort();
+            replaced = null;
+
+            PInvoke.SetCapture(root.HWnd);
+            captured = true;
+
+            PInvoke.SetCursor(PopupWindowClass.ArrowCursor);
+
+            rootHWnd = root.HWnd;
+            announced = true;
+            Announce(PInvoke.EVENT_SYSTEM_MENUSTART, rootHWnd);
+            Announce(PInvoke.EVENT_SYSTEM_MENUPOPUPSTART, rootHWnd);
+
+            return true;
         }
-
-        Volatile.Write(ref active, true);
-
-        MnemonicsVisible = PopupInput.KeyboardCuesAlwaysVisible();
-
-        PInvoke.GetCursorPos(out var cursor);
-        initialCursor = new Pos(cursor.X, cursor.Y);
-
-        var root = new PopupWindow(this, null, menu, anchor, exclude, false);
-        _windows.Add(root);
-
-        root.Show(true);
-
-        PInvoke.SetForegroundWindow(root.HWnd);
-        if (PInvoke.GetForegroundWindow() != root.HWnd)
+        finally
         {
-            Abort();
-            return false;
+            replaced?.Abort();
         }
-
-        PInvoke.SetCapture(root.HWnd);
-        captured = true;
-
-        PInvoke.SetCursor(PopupWindowClass.ArrowCursor);
-
-        rootHWnd = root.HWnd;
-        announced = true;
-        Announce(PInvoke.EVENT_SYSTEM_MENUSTART, rootHWnd);
-        Announce(PInvoke.EVENT_SYSTEM_MENUPOPUPSTART, rootHWnd);
-
-        return true;
     }
 
     public PopupWindow? OpenChild(PopupWindow owner, PopupMenu menu, Rect anchorScreenRect, bool selectFirstItem)
     {
         CloseChildrenOf(owner);
 
-        menu.RaiseOpening();
+        RaiseOpening(menu);
 
         if (menu.Items.IsEmpty)
         {
@@ -342,7 +359,7 @@ internal sealed class PopupSession
         if (handOffForeground && ownerHWnd != nint.Zero && OwnsForeground())
         {
             PInvoke.SetForegroundWindow(ownerHWnd);
-            if (returnFocus) Owner?.ReturnFocus();
+            if (returnFocus) Owner.ReturnFocus();
         }
 
         if (announced)
@@ -374,6 +391,19 @@ internal sealed class PopupSession
         }
 
         return false;
+    }
+
+    private static void RaiseOpening(PopupMenu menu)
+    {
+        try
+        {
+            menu.RaiseOpening();
+        }
+        catch
+        {
+            menu.RaiseClosed();
+            throw;
+        }
     }
 
     private static void Announce(uint winEvent, nint hWnd) => PInvoke.NotifyWinEvent(winEvent, hWnd, PInvoke.OBJID_CLIENT, PInvoke.CHILDID_SELF);

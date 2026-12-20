@@ -43,9 +43,16 @@ public abstract class Font : IEquatable<Font>
 
     internal static bool SystemFamilyExists(string family)
     {
-        return !HR.IsError(Factory.Value.GetSystemFontCollection(out var collection, 0))
-            && !HR.IsError(collection.FindFamilyName(family, out _, out var exists))
-            && exists != 0;
+        if (HR.IsError(Factory.Value.GetSystemFontCollection(out var collection, 0))) return false;
+
+        try
+        {
+            return !HR.IsError(collection.FindFamilyName(family, out _, out var exists)) && exists != 0;
+        }
+        finally
+        {
+            Com.Release(collection);
+        }
     }
 
     internal static bool TryProbeUser(string[] paths, out string[] fullPaths, out string family, [NotNullWhen(false)] out Exception? error)

@@ -51,12 +51,7 @@ internal static partial class PInvoke
     public static partial uint RegisterWindowMessage(string lpString);
 
     [LibraryImport(User32, EntryPoint = "GetMessageW", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static partial bool GetMessage(out MSG lpMsg, nint hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
-
-    [LibraryImport(User32, EntryPoint = "PeekMessageW", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static partial bool PeekMessage(out MSG lpMsg, nint hWnd, uint wMsgFilterMin, uint wMsgFilterMax, uint bRemoveMsg);
+    public static partial int GetMessage(out MSG lpMsg, nint hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
 
     [LibraryImport(User32, EntryPoint = "PostMessageW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -77,6 +72,36 @@ internal static partial class PInvoke
 
     [LibraryImport(User32, SetLastError = true)]
     public static partial nint CreatePopupMenu();
+
+    [LibraryImport(User32, EntryPoint = "FindWindowExW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    public static partial nint FindWindowEx(nint hWndParent, nint hWndChildAfter, string? lpszClass, string? lpszWindow);
+
+    [LibraryImport(User32, SetLastError = true)]
+    public static partial uint GetWindowThreadProcessId(nint hWnd, out uint lpdwProcessId);
+
+    [LibraryImport(User32, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool IsWindowVisible(nint hWnd);
+
+    [LibraryImport(User32, EntryPoint = "SendMessageW", SetLastError = true)]
+    public static partial nint SendMessage(nint hWnd, uint Msg, nint wParam, nint lParam);
+
+    [LibraryImport(User32, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool InvalidateRect(nint hWnd, nint lpRect, [MarshalAs(UnmanagedType.Bool)] bool bErase);
+
+    [LibraryImport(User32, SetLastError = true)]
+    public static partial int GetMenuItemCount(nint hMenu);
+
+    [LibraryImport(User32, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool DeleteMenu(nint hMenu, uint uPosition, uint uFlags);
+
+    [LibraryImport(User32, SetLastError = true)]
+    public static partial uint CheckMenuItem(nint hMenu, uint uIDCheckItem, uint uCheck);
+
+    [LibraryImport(User32, SetLastError = true)]
+    public static partial int EnableMenuItem(nint hMenu, uint uIDEnableItem, uint uEnable);
 
     [LibraryImport(User32, EntryPoint = "AppendMenuW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -103,6 +128,10 @@ internal static partial class PInvoke
     [LibraryImport(User32, SetLastError = true)]
     public static partial nint GetForegroundWindow();
 
+    [LibraryImport(User32, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetCursorPos(out POINT lpPoint);
+
     public static nint SetWindowLongPtr(nint hWnd, int nIndex, nint dwNewLong)
         => nint.Size == 8 ? SetWindowLongPtr64(hWnd, nIndex, dwNewLong) : SetWindowLong32(hWnd, nIndex, (int)dwNewLong);
 
@@ -124,11 +153,8 @@ internal static partial class PInvoke
     [LibraryImport(User32, SetLastError = true)]
     public static partial nint MonitorFromRect(ref RECT lprc, uint dwFlags);
 
-    [LibraryImport(User32)]
+    [LibraryImport(User32, SetLastError = true)]
     public static partial nint MonitorFromWindow(nint hWnd, uint dwFlags);
-
-    [LibraryImport(Shcore)]
-    public static partial int GetDpiForMonitor(nint hMonitor, int dpiType, out uint dpiX, out uint dpiY);
 
     [LibraryImport(User32, EntryPoint = "SystemParametersInfoW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

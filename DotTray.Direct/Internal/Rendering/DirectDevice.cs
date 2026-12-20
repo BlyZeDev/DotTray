@@ -1,7 +1,6 @@
 ﻿namespace DotTray.Direct.Internal.Rendering;
 
 using DotTray.Direct.Coloring;
-using DotTray.Direct.Imaging;
 using DotTray.Direct.Internal.COM;
 using DotTray.Direct.Internal.Models;
 using DotTray.Direct.Primitives;
@@ -32,7 +31,7 @@ internal sealed class DirectDevice : IDisposable
 
     private readonly LruCache<UserFont, IDWriteFontCollection> _userCollections;
     private readonly LruCache<TextInfo, ResolvedFont> _fonts;
-    private readonly LruCache<DirectImage, nint> _bitmaps;
+    private readonly LruCache<ImageFrame, nint> _bitmaps;
     private readonly LruCache<TextLayoutKey, CachedTextLayout> _textLayouts;
     private readonly LruCache<Rgba, ID2D1Brush> _solidBrushes;
 
@@ -44,25 +43,33 @@ internal sealed class DirectDevice : IDisposable
 
     public DirectDevice()
     {
-        _d3dDevice = CreateD3DDevice();
-        _dxgiDevice = (IDXGIDevice)_d3dDevice;
-        _d2dDevice = CreateD2DDevice(_dxgiDevice);
-
-        _d2dFactory = GetFactory(_d2dDevice);
-        RoundStroke = CreateRoundStroke(_d2dFactory);
-
-        HR.ThrowIfError(PInvoke.DWriteCreateFactory(0, typeof(IDWriteFactory).GUID, out _dwriteFactory));
-        _dwriteFactory3 = (IDWriteFactory3)_dwriteFactory;
-        HR.ThrowIfError(_dwriteFactory.GetSystemFontCollection(out _systemCollection, 0));
-
-        HR.ThrowIfError(PInvoke.DCompositionCreateDevice(_dxgiDevice, typeof(IDCompositionDevice).GUID, out _compositionDevice));
-        _d2dDevice.CreateDeviceContext(0, out _resourceContext);
-
         _userCollections = new LruCache<UserFont, IDWriteFontCollection>(UserFontCacheCapacity, onRemoved: static (_, collection) => Com.Release(collection));
         _fonts = new LruCache<TextInfo, ResolvedFont>(FontCacheCapacity, onRemoved: static (_, font) => Com.Release(font.Format));
-        _bitmaps = new LruCache<DirectImage, nint>(BitmapCacheCapacity, onRemoved: static (_, bitmap) => Marshal.Release(bitmap));
+        _bitmaps = new LruCache<ImageFrame, nint>(BitmapCacheCapacity, onRemoved: static (_, bitmap) => Marshal.Release(bitmap));
         _textLayouts = new LruCache<TextLayoutKey, CachedTextLayout>(TextLayoutCacheCapacity, onRemoved: static (_, cached) => Com.Release(cached.Layout));
         _solidBrushes = new LruCache<Rgba, ID2D1Brush>(SolidBrushCacheCapacity, onRemoved: static (_, brush) => Com.Release(brush));
+
+        try
+        {
+            _d3dDevice = CreateD3DDevice();
+            _dxgiDevice = (IDXGIDevice)_d3dDevice;
+            _d2dDevice = CreateD2DDevice(_dxgiDevice);
+
+            _d2dFactory = GetFactory(_d2dDevice);
+            RoundStroke = CreateRoundStroke(_d2dFactory);
+
+            HR.ThrowIfError(PInvoke.DWriteCreateFactory(0, typeof(IDWriteFactory).GUID, out _dwriteFactory));
+            _dwriteFactory3 = (IDWriteFactory3)_dwriteFactory;
+            HR.ThrowIfError(_dwriteFactory.GetSystemFontCollection(out _systemCollection, 0));
+
+            HR.ThrowIfError(PInvoke.DCompositionCreateDevice(_dxgiDevice, typeof(IDCompositionDevice).GUID, out _compositionDevice));
+            _d2dDevice.CreateDeviceContext(0, out _resourceContext);
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
     }
 
     public bool IsRemoved()
@@ -355,11 +362,11 @@ internal sealed class DirectDevice : IDisposable
         return new RectF(metrics.Left, first, metrics.Width, last - first);
     }
 
-    public unsafe nint GetBitmap(DirectImage image)
+    public unsafe nint GetBitmap(ImageFrame frame)
     {
         ThrowIfDisposed();
 
-        if (_bitmaps.TryGet(image, out var cached)) return cached;
+        if (_bitmaps.TryGet(frame, out var cached)) return cached;
 
         var properties = new BitmapProperties
         {
@@ -371,16 +378,16 @@ internal sealed class DirectDevice : IDisposable
 
         nint bitmap;
 
-        fixed (byte* pixels = image.Pixels)
+        fixed (byte* pixels = frame.Pixels)
         {
             _resourceContext.CreateBitmap(new SizeU
             {
-                Width = (uint)image.Dimensions.Width,
-                Height = (uint)image.Dimensions.Height
-            }, (nint)pixels, (uint)image.Dimensions.Width * 4, in properties, out bitmap);
+                Width = (uint)frame.Width,
+                Height = (uint)frame.Height
+            }, (nint)pixels, (uint)frame.Width * 4, in properties, out bitmap);
         }
 
-        _bitmaps.Add(image, bitmap);
+        _bitmaps.Add(frame, bitmap);
         return bitmap;
     }
 
@@ -403,7 +410,6 @@ internal sealed class DirectDevice : IDisposable
         Com.Release(RoundStroke);
         Com.Release(_d2dFactory);
         Com.Release(_d2dDevice);
-        Com.Release(_dxgiDevice);
         Com.Release(_d3dDevice);
     }
 
@@ -567,11 +573,11 @@ internal sealed class DirectDevice : IDisposable
 
         try
         {
-            return ComInterfaceMarshaller<ID2D1Factory>.ConvertToManaged((void*)pointer)!;
+            return UniqueComInterfaceMarshaller<ID2D1Factory>.ConvertToManaged((void*)pointer)!;
         }
         finally
         {
-            ComInterfaceMarshaller<ID2D1Factory>.Free((void*)pointer);
+            UniqueComInterfaceMarshaller<ID2D1Factory>.Free((void*)pointer);
         }
     }
 

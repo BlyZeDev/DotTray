@@ -31,7 +31,7 @@ public sealed class DirectBrush : IDisposable
     /// <remarks>
     /// Borrowed: don't release it and don't use it after this brush is disposed
     /// </remarks>
-    [EditorBrowsable(EditorBrowsableState.Never)]
+    [EditorBrowsable(EditorBrowsableState.Advanced)]
     public unsafe nint NativePointer
     {
         get

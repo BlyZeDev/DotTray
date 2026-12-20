@@ -17,7 +17,7 @@ public sealed partial class NotifyIcon
     /// </remarks>
     /// <param name="source">The image of the icon</param>
     /// <param name="handler">Handles the interactions with the icon</param>
-    /// <param name="cancellationToken">Cancels the creation and stops the icon afterwards, like <see cref="Dispose"/></param>
+    /// <param name="cancellationToken">Cancels the creation, has no effect once the icon is shown</param>
     /// <returns>The shown icon</returns>
     /// <exception cref="OperationCanceledException"></exception>
     /// <exception cref="InvalidOperationException">Windows refused to add the icon</exception>
@@ -33,7 +33,7 @@ public sealed partial class NotifyIcon
     /// <param name="source">The image of the icon</param>
     /// <param name="handler">Handles the interactions with the icon</param>
     /// <param name="id">The fixed identifier, not <see cref="Guid.Empty"/></param>
-    /// <param name="cancellationToken">Cancels the creation and stops the icon afterwards, like <see cref="Dispose"/></param>
+    /// <param name="cancellationToken">Cancels the creation, has no effect once the icon is shown</param>
     /// <returns>The shown icon</returns>
     /// <exception cref="ArgumentException"></exception>
     /// <exception cref="OperationCanceledException"></exception>
@@ -49,7 +49,7 @@ public sealed partial class NotifyIcon
     /// </remarks>
     /// <param name="source">The image of the icon</param>
     /// <param name="handler">Handles the interactions with the icon</param>
-    /// <param name="cancellationToken">Cancels the creation and stops the icon afterwards, like <see cref="Dispose"/></param>
+    /// <param name="cancellationToken">Cancels the creation, has no effect once the icon is shown</param>
     /// <returns>The shown icon</returns>
     /// <exception cref="OperationCanceledException"></exception>
     /// <exception cref="InvalidOperationException">Windows refused to add the icon</exception>
@@ -65,7 +65,7 @@ public sealed partial class NotifyIcon
     /// <param name="source">The image of the icon</param>
     /// <param name="handler">Handles the interactions with the icon</param>
     /// <param name="id">The fixed identifier, not <see cref="Guid.Empty"/></param>
-    /// <param name="cancellationToken">Cancels the creation and stops the icon afterwards, like <see cref="Dispose"/></param>
+    /// <param name="cancellationToken">Cancels the creation, has no effect once the icon is shown</param>
     /// <returns>The shown icon</returns>
     /// <exception cref="ArgumentException"></exception>
     /// <exception cref="OperationCanceledException"></exception>
@@ -83,6 +83,7 @@ public sealed partial class NotifyIcon
         }
         catch (OperationCanceledException)
         {
+            icon.Dispose();
             icon.Stopped.GetAwaiter().GetResult();
             throw;
         }
@@ -100,6 +101,7 @@ public sealed partial class NotifyIcon
         }
         catch (OperationCanceledException)
         {
+            icon.Dispose();
             await icon.Stopped.ConfigureAwait(false);
             throw;
         }

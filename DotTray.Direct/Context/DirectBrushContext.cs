@@ -26,7 +26,7 @@ public sealed class DirectBrushContext
     /// <remarks>
     /// Borrowed: don't release it and don't use it after the call
     /// </remarks>
-    [EditorBrowsable(EditorBrowsableState.Never)]
+    [EditorBrowsable(EditorBrowsableState.Advanced)]
     public nint NativeContext => Surface.GetContextPointer();
 
     internal DirectBrushContext(ContextBase owner, DirectSurface surface)

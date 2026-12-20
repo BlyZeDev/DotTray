@@ -61,12 +61,23 @@ internal sealed class DirectSurface : IDisposable
         curDpi = dpi;
 
         _context = _device.CreateDeviceContext();
-        _context.SetTextAntialiasMode(PInvoke.D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
 
-        _swapChain = _device.CreateSwapChain(curPixWidth, curPixHeight);
-        _visual = _device.CreatePopupVisual(hWnd, _swapChain);
+        try
+        {
+            _context.SetTextAntialiasMode(PInvoke.D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
 
-        CreateTarget();
+            _swapChain = _device.CreateSwapChain(curPixWidth, curPixHeight);
+            _visual = _device.CreatePopupVisual(hWnd, _swapChain);
+
+            CreateTarget();
+        }
+        catch
+        {
+            _visual?.Dispose();
+            Com.Release(_swapChain);
+            Com.Release(_context);
+            throw;
+        }
     }
 
     public unsafe nint GetContextPointer()
@@ -320,8 +331,13 @@ internal sealed class DirectSurface : IDisposable
     {
         ObjectDisposedException.ThrowIf(disposed, this);
 
-        var bitmap = _device.GetBitmap(image);
         var target = Snap(destination);
+
+        var frame = options.SourceBounds.HasValue
+            ? image.Primary
+            : image.GetFrame((int)MathF.Round((target.Right - target.Left) * Scale), (int)MathF.Round((target.Bottom - target.Top) * Scale));
+
+        var bitmap = _device.GetBitmap(frame);
 
         var source = options.SourceBounds.HasValue
             ? new RECTF
@@ -335,8 +351,8 @@ internal sealed class DirectSurface : IDisposable
             {
                 Left = 0f,
                 Top = 0f,
-                Right = image.Dimensions.Width,
-                Bottom = image.Dimensions.Height
+                Right = frame.Width,
+                Bottom = frame.Height
             };
 
         if (options.Tint is null)

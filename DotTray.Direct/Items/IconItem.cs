@@ -107,6 +107,6 @@ public class IconItem : MenuItem
         if (Icon is null || bounds.Width <= 0) return;
 
         var size = Math.Min(Math.Min(IconSize ?? context.Style.IconSize, bounds.Width), bounds.Height);
-        DrawIcon(context, Icon, new RectF(bounds.X + (bounds.Width - size) / 2f, bounds.Y + (bounds.Height - size) / 2f, size, size));
+        DrawIcon(context, Icon, context.SnapToPixels(new RectF(bounds.X + (bounds.Width - size) / 2f, bounds.Y + (bounds.Height - size) / 2f, size, size)));
     }
 }

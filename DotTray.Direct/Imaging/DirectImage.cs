@@ -2,27 +2,42 @@
 
 using DotTray.Direct.Internal;
 using DotTray.Direct.Primitives;
+using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 
 /// <summary>
 /// A decoded image, drawn with <see cref="Context.DrawingContext.DrawImage(DirectImage, RectF, ImageOptions)"/>
 /// </summary>
 /// <remarks>
-/// Decoded once, it can be shared by any number of items and popups
+/// Decoded once, it can be shared by any number of items and popups.<br/>
+/// Images with several sizes, like ICO files and images of an <see cref="IconSource"/>, are drawn with the size that fits the scale of the screen, so they stay sharp
 /// </remarks>
 public sealed class DirectImage
 {
-    internal byte[] Pixels { get; }
+    private const int MaxRasterizedSizes = 8;
+
+    private readonly Lock _lock = new Lock();
+    private readonly IconSource? _source;
+    private readonly List<ImageFrame> _frames;
+
+    internal ImageFrame Primary { get; }
 
     /// <summary>
     /// The size, in pixels
     /// </summary>
+    /// <remarks>
+    /// The largest size of an image with several sizes
+    /// </remarks>
     public Dim Dimensions { get; }
 
-    internal DirectImage(byte[] pixels, int width, int height)
+    private DirectImage(IEnumerable<ImageFrame> frames, IconSource? source)
     {
-        Pixels = pixels;
-        Dimensions = new Dim(width, height);
+        _frames = [.. frames];
+        _frames.Sort(CompareArea);
+        _source = source;
+
+        Primary = _frames[^1];
+        Dimensions = new Dim(Primary.Width, Primary.Height);
     }
 
     /// <summary>
@@ -38,8 +53,12 @@ public sealed class DirectImage
     /// <exception cref="InvalidDataException"></exception>
     public static DirectImage FromFile(string path)
     {
-        var pixels = LoadPixels(path, out var width, out var height);
-        return new DirectImage(pixels, width, height);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        var fullPath = Path.GetFullPath(path);
+        if (!File.Exists(fullPath)) throw new FileNotFoundException("The image file was not found", fullPath);
+
+        return new DirectImage(Wic.Load(fullPath), null);
     }
 
     /// <summary>
@@ -71,11 +90,7 @@ public sealed class DirectImage
     /// <param name="data">The encoded image</param>
     /// <returns>The image</returns>
     /// <exception cref="InvalidDataException"></exception>
-    public static DirectImage FromBytes(ReadOnlySpan<byte> data)
-    {
-        var pixels = Wic.Load(data, out var width, out var height);
-        return new DirectImage(pixels, width, height);
-    }
+    public static DirectImage FromBytes(ReadOnlySpan<byte> data) => new DirectImage(Wic.Load(data), null);
 
     /// <summary>
     /// Decodes an image from the rest of <paramref name="stream"/>, eg. <see cref="System.Reflection.Assembly.GetManifestResourceStream(string)"/>
@@ -91,7 +106,13 @@ public sealed class DirectImage
     {
         if (!stream.CanRead) throw new ArgumentException("The stream is not readable", nameof(stream));
 
-        if (stream is MemoryStream memory && memory.TryGetBuffer(out var buffer)) return FromBytes(buffer.AsSpan((int)memory.Position));
+        if (stream is MemoryStream memory && memory.TryGetBuffer(out var buffer))
+        {
+            var image = FromBytes(buffer.AsSpan((int)memory.Position));
+            memory.Position = memory.Length;
+
+            return image;
+        }
 
         using (var copy = new MemoryStream())
         {
@@ -103,32 +124,71 @@ public sealed class DirectImage
     /// <summary>
     /// Creates an image from an <see cref="IconSource"/>, eg. to show the tray icon in the menu
     /// </summary>
+    /// <remarks>
+    /// The source is read again for every size the image is drawn with, so it stays sharp at every scale
+    /// </remarks>
     /// <param name="source">The icon source</param>
     /// <param name="size">The width and height in pixels, the image of the source that fits best is used</param>
     /// <returns>The image</returns>
     /// <exception cref="ArgumentOutOfRangeException"></exception>
     /// <exception cref="FileNotFoundException"></exception>
     /// <exception cref="InvalidDataException"></exception>
-    public static DirectImage FromIconSource(IconSource source, int size = 32)
+    public static DirectImage FromIconSource(IconSource source, int size = 32) => new DirectImage([Rasterize(source, size)], source);
+
+    internal ImageFrame GetFrame(int width, int height)
+    {
+        lock (_lock)
+        {
+            if (_source is not null) return GetRasterizedFrame(Math.Max(1, Math.Max(width, height)));
+
+            foreach (var frame in _frames)
+            {
+                if (frame.Covers(width, height)) return frame;
+            }
+
+            return Primary;
+        }
+    }
+
+    private ImageFrame GetRasterizedFrame(int size)
+    {
+        foreach (var frame in _frames)
+        {
+            if (frame.Width == size && frame.Height == size) return frame;
+        }
+
+        ImageFrame created;
+
+        try
+        {
+            created = Rasterize(_source!, size);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or Win32Exception)
+        {
+            return _frames.Find(frame => frame.Covers(size, size)) ?? Primary;
+        }
+
+        if (_frames.Count >= MaxRasterizedSizes) _frames.Remove(_frames.Find(frame => !ReferenceEquals(frame, Primary))!);
+
+        _frames.Add(created);
+        _frames.Sort(CompareArea);
+
+        return created;
+    }
+
+    private static int CompareArea(ImageFrame left, ImageFrame right) => ((long)left.Width * left.Height).CompareTo((long)right.Width * right.Height);
+
+    private static ImageFrame Rasterize(IconSource source, int size)
     {
         var hIcon = source.CreateHandle(size);
 
         try
         {
-            var pixels = Wic.LoadIcon(hIcon, out var width, out var height);
-            return new DirectImage(pixels, width, height);
+            return Wic.LoadIcon(hIcon);
         }
         finally
         {
             PInvoke.DestroyIcon(hIcon);
         }
-    }
-
-    private static byte[] LoadPixels(string path, out int width, out int height)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
-
-        var fullPath = Path.GetFullPath(path);
-        return File.Exists(fullPath) ? Wic.Load(fullPath, out width, out height) : throw new FileNotFoundException("The image file was not found", fullPath);
     }
 }

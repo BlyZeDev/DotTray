@@ -1,11 +1,9 @@
 ﻿namespace DotTray;
 
-using System;
-
 /// <summary>
 /// The arguments of <see cref="NotifyIcon.UnhandledException"/>
 /// </summary>
-public sealed class NotifyIconUnhandledExceptionEventArgs : EventArgs
+public sealed class NotifyIconUnhandledExceptionEventArgs
 {
     /// <summary>
     /// The exception that wasn't handled

@@ -20,5 +20,5 @@ internal static partial class PInvoke
     public const uint DXGI_ERROR_DRIVER_INTERNAL_ERROR = 0x887A0020;
 
     [LibraryImport(DXGI)]
-    public static partial int CreateDXGIFactory2(uint flags, in Guid riid, [MarshalUsing(typeof(ComInterfaceMarshaller<IDXGIFactory2>))] out IDXGIFactory2 factory);
+    public static partial int CreateDXGIFactory2(uint flags, in Guid riid, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDXGIFactory2>))] out IDXGIFactory2 factory);
 }

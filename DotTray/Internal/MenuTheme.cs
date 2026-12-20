@@ -15,6 +15,7 @@ internal static class MenuTheme
 
     private static int openMenus;
     private static int previousMode;
+    private static int appliedMode;
 
     /// <summary>
     /// Applies the theme before a menu is shown
@@ -22,33 +23,25 @@ internal static class MenuTheme
     /// <returns>Whether <see cref="Exit"/> has to be called after the menu closed</returns>
     public static bool Enter(nint ownerHWnd)
     {
-        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, PInvoke.Windows10Build1809)) return false;
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, PInvoke.Windows10Build1903)) return false;
 
-        var dark = IsWindowsModeDark();
+        var mode = IsWindowsModeDark() ? PInvoke.PreferredAppModeForceDark : PInvoke.PreferredAppModeForceLight;
 
         try
         {
             lock (SyncRoot)
             {
-                var entered = false;
+                var previous = PInvoke.SetPreferredAppMode(mode);
+                if (openMenus == 0 || previous != appliedMode) previousMode = previous;
 
-                if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, PInvoke.Windows10Build1903))
-                {
-                    var previous = PInvoke.SetPreferredAppMode(dark ? PInvoke.PreferredAppModeForceDark : PInvoke.PreferredAppModeForceLight);
-                    if (openMenus++ == 0) previousMode = previous;
-
-                    entered = true;
-                }
-                else
-                {
-                    _ = PInvoke.AllowDarkModeForApp(dark);
-                }
+                appliedMode = mode;
 
                 PInvoke.RefreshImmersiveColorPolicyState();
                 PInvoke.AllowDarkModeForWindow(ownerHWnd, true);
                 PInvoke.FlushMenuThemes();
 
-                return entered;
+                openMenus++;
+                return true;
             }
         }
         catch (EntryPointNotFoundException)
@@ -66,7 +59,9 @@ internal static class MenuTheme
         {
             if (openMenus == 0 || --openMenus > 0) return;
 
-            _ = PInvoke.SetPreferredAppMode(previousMode);
+            var current = PInvoke.SetPreferredAppMode(previousMode);
+            if (current != appliedMode) _ = PInvoke.SetPreferredAppMode(current);
+
             PInvoke.FlushMenuThemes();
         }
     }

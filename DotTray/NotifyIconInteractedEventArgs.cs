@@ -13,4 +13,11 @@ public sealed record NotifyIconInteractedEventArgs
     /// The screen position of the cursor when the interaction happened
     /// </summary>
     public required MousePosition MousePosition { get; init; }
+    /// <summary>
+    /// Whether the interaction came from the keyboard, which is the case for <see cref="IconInteractionType.KeySelect"/> and for a <see cref="IconInteractionType.ContextMenu"/> opened with Shift+F10 or the menu key
+    /// </summary>
+    /// <remarks>
+    /// <see cref="MousePosition"/> is the position of the icon then
+    /// </remarks>
+    public bool FromKeyboard { get; init; }
 }

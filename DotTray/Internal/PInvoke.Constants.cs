@@ -7,11 +7,10 @@ internal static partial class PInvoke
     private const string UxTheme = "uxtheme.dll";
     private const string Shcore = "shcore.dll";
 
-    public const uint PM_REMOVE = 0x0001;
-
     public const uint WM_NULL = 0x0000;
     public const uint WM_DESTROY = 0x0002;
     public const uint WM_CLOSE = 0x0010;
+    public const uint WM_KEYDOWN = 0x0100;
     public const uint WM_SETTINGCHANGE = 0x001A;
     public const uint WM_DISPLAYCHANGE = 0x007E;
     public const uint WM_DPICHANGED = 0x02E0;
@@ -43,11 +42,18 @@ internal static partial class PInvoke
     public const int NIN_POPUPOPEN = 0x0406;
     public const int NIN_POPUPCLOSE = 0x0407;
 
+    public const uint MF_BYCOMMAND = 0x00000000;
+    public const uint MF_BYPOSITION = 0x00000400;
+    public const uint MF_ENABLED = 0x00000000;
+    public const uint MF_UNCHECKED = 0x00000000;
     public const uint MF_STRING = 0x00000000;
     public const uint MF_GRAYED = 0x00000001;
     public const uint MF_CHECKED = 0x00000008;
     public const uint MF_POPUP = 0x00000010;
     public const uint MF_SEPARATOR = 0x00000800;
+
+    public const uint MN_GETHMENU = 0x01E1;
+    public const string MenuWindowClass = "#32768";
 
     public const uint TPM_LEFTALIGN = 0x0000;
     public const uint TPM_RIGHTBUTTON = 0x0002;
@@ -85,6 +91,7 @@ internal static partial class PInvoke
     public const uint NOTIFYICON_VERSION_4 = 4;
 
     public const uint LR_DEFAULTCOLOR = 0x00000000;
+    public const uint LR_COPYFROMRESOURCE = 0x00004000;
     public const uint ICONRESOURCE_VERSION = 0x00030000;
 
     public const int SM_MENUDROPALIGNMENT = 40;
@@ -92,7 +99,6 @@ internal static partial class PInvoke
     public const int SM_CXICON = 11;
     public const uint IMAGE_ICON = 1;
 
-    public const int ERROR_CLASS_ALREADY_EXISTS = 1410;
     public const int ERROR_TIMEOUT = 1460;
 
     public const uint MSGFLT_ALLOW = 1;
@@ -104,7 +110,6 @@ internal static partial class PInvoke
     public const int PreferredAppModeForceDark = 2;
     public const int PreferredAppModeForceLight = 3;
 
-    public const int Windows10Build1809 = 17763;
     public const int Windows10Build1903 = 18362;
 
     public const uint WM_NCCREATE = 0x0081;
@@ -116,4 +121,6 @@ internal static partial class PInvoke
     public const uint SPI_GETHIGHCONTRAST = 0x0042;
     public const uint HCF_HIGHCONTRASTON = 0x00000001;
     public const uint TPM_VERTICAL = 0x0040;
+
+    public const nint VK_DOWN = 0x28;
 }

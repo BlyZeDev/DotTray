@@ -6,6 +6,9 @@ using System.Numerics;
 /// <summary>
 /// The weight of a font, from 1 to 999
 /// </summary>
+/// <remarks>
+/// The default value is <see cref="Normal"/>
+/// </remarks>
 public readonly record struct FontWeight : IMinMaxValue<FontWeight>
 {
     /// <summary>Minimum font weight (1)</summary>
@@ -64,16 +67,18 @@ public readonly record struct FontWeight : IMinMaxValue<FontWeight>
     /// <summary>Ultra black</summary>
     public static readonly FontWeight UltraBlack = new FontWeight(PInvoke.DWRITE_FONT_WEIGHT_ULTRA_BLACK);
 
+    private readonly int offset;
+
     /// <summary>
     /// The weight
     /// </summary>
-    public readonly int Value { get; }
+    public readonly int Value => offset + PInvoke.DWRITE_FONT_WEIGHT_NORMAL;
 
     /// <summary>
     /// Creates a weight
     /// </summary>
     /// <param name="value">The weight, clamped to <see cref="MinValue"/> and <see cref="MaxValue"/></param>
-    public FontWeight(int value) => Value = Math.Clamp(value, PInvoke.DWRITE_FONT_WEIGHT_MIN, PInvoke.DWRITE_FONT_WEIGHT_MAX);
+    public FontWeight(int value) => offset = Math.Clamp(value, PInvoke.DWRITE_FONT_WEIGHT_MIN, PInvoke.DWRITE_FONT_WEIGHT_MAX) - PInvoke.DWRITE_FONT_WEIGHT_NORMAL;
 
     /// <summary>
     /// Converts the weight to its value

@@ -10,14 +10,14 @@ internal partial interface IDCompositionDevice
     void Commit();
     void WaitForCommitCompletion_Unbound();
     void GetFrameStatistics_Unbound();
-    void CreateTargetForHwnd(nint hwnd, int topmost, out IDCompositionTarget target);
-    void CreateVisual(out IDCompositionVisual visual);
+    void CreateTargetForHwnd(nint hwnd, int topmost, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDCompositionTarget>))] out IDCompositionTarget target);
+    void CreateVisual([MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDCompositionVisual>))] out IDCompositionVisual visual);
     void CreateSurface_Unbound();
     void CreateVirtualSurface_Unbound();
     void CreateSurfaceFromHandle_Unbound();
     void CreateSurfaceFromHwnd_Unbound();
-    void CreateTranslateTransform(out IDCompositionTranslateTransform transform);
-    void CreateScaleTransform(out IDCompositionScaleTransform transform);
+    void CreateTranslateTransform([MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDCompositionTranslateTransform>))] out IDCompositionTranslateTransform transform);
+    void CreateScaleTransform([MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDCompositionScaleTransform>))] out IDCompositionScaleTransform transform);
     void CreateRotateTransform_Unbound();
     void CreateSkewTransform_Unbound();
     void CreateMatrixTransform_Unbound();
@@ -27,9 +27,9 @@ internal partial interface IDCompositionDevice
     void CreateRotateTransform3D_Unbound();
     void CreateMatrixTransform3D_Unbound();
     void CreateTransform3DGroup_Unbound();
-    void CreateEffectGroup(out IDCompositionEffectGroup effectGroup);
-    void CreateRectangleClip(out IDCompositionRectangleClip clip);
-    void CreateAnimation(out IDCompositionAnimation animation);
+    void CreateEffectGroup([MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDCompositionEffectGroup>))] out IDCompositionEffectGroup effectGroup);
+    void CreateRectangleClip([MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDCompositionRectangleClip>))] out IDCompositionRectangleClip clip);
+    void CreateAnimation([MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDCompositionAnimation>))] out IDCompositionAnimation animation);
     void CheckDeviceState_Unbound();
 }
 

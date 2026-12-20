@@ -82,5 +82,5 @@ internal partial interface IDXGIFactory2 : IDXGIFactory1
     void RegisterOcclusionStatusEvent_Unbound();
     void UnregisterOcclusionStatus_Unbound();
 
-    void CreateSwapChainForComposition(IDXGIDevice device, in SwapChainDesc1 desc, nint restrictToOutput, out IDXGISwapChain1 swapChain);
+    void CreateSwapChainForComposition(IDXGIDevice device, in SwapChainDesc1 desc, nint restrictToOutput, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IDXGISwapChain1>))] out IDXGISwapChain1 swapChain);
 }

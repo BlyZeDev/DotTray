@@ -1,4 +1,5 @@
 ﻿namespace DotTray.Direct.Items;
+
 /// <summary>
 /// A group of <see cref="RadioItem"/>, of which at most one is checked
 /// </summary>
@@ -84,17 +85,14 @@ public sealed class RadioItemGroup
     /// </summary>
     public void ClearSelection()
     {
-        RadioItem? previous;
-
         lock (_syncRoot)
         {
-            previous = selected;
+            if (selected is null) return;
+
+            selected.ApplyChecked(false);
             selected = null;
         }
 
-        if (previous is null) return;
-
-        previous.ApplyChecked(false);
         SelectionChanged?.Invoke(null);
     }
 
@@ -110,36 +108,29 @@ public sealed class RadioItemGroup
 
     internal void Detach(RadioItem item)
     {
-        bool wasSelected;
-
         lock (_syncRoot)
         {
             _items.Remove(item);
 
-            wasSelected = ReferenceEquals(selected, item);
-            if (wasSelected) selected = null;
+            if (!ReferenceEquals(selected, item)) return;
+
+            selected = null;
+            item.ApplyChecked(false);
         }
 
-        if (!wasSelected) return;
-
-        item.ApplyChecked(false);
         SelectionChanged?.Invoke(null);
     }
 
     internal void Select(RadioItem item)
     {
-        RadioItem? previous;
-
         lock (_syncRoot)
         {
             if (!_items.Contains(item) || ReferenceEquals(selected, item)) return;
 
-            previous = selected;
+            selected?.ApplyChecked(false);
             selected = item;
+            item.ApplyChecked(true);
         }
-
-        previous?.ApplyChecked(false);
-        item.ApplyChecked(true);
 
         SelectionChanged?.Invoke(item);
     }
@@ -151,9 +142,9 @@ public sealed class RadioItemGroup
             if (!ReferenceEquals(selected, item)) return;
 
             selected = null;
+            item.ApplyChecked(false);
         }
 
-        item.ApplyChecked(false);
         SelectionChanged?.Invoke(null);
     }
 }

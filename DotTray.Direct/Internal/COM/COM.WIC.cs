@@ -7,18 +7,18 @@ using System.Runtime.InteropServices.Marshalling;
 [Guid("ec5ec8a9-c395-4314-9c77-54d7a935ff70")]
 internal partial interface IWICImagingFactory
 {
-    void CreateDecoderFromFilename(string fileName, nint vendor, uint desiredAccess, uint metadataOptions, out IWICBitmapDecoder decoder);
-    void CreateDecoderFromStream(IWICStream stream, nint vendor, uint metadataOptions, out IWICBitmapDecoder decoder);
+    void CreateDecoderFromFilename(string fileName, nint vendor, uint desiredAccess, uint metadataOptions, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IWICBitmapDecoder>))] out IWICBitmapDecoder decoder);
+    void CreateDecoderFromStream(IWICStream stream, nint vendor, uint metadataOptions, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IWICBitmapDecoder>))] out IWICBitmapDecoder decoder);
     void CreateDecoderFromFileHandle_Unbound();
     void CreateComponentInfo_Unbound();
     void CreateDecoder_Unbound();
-    void CreateEncoder(in Guid containerFormat, nint vendor, out IWICBitmapEncoder encoder);
+    void CreateEncoder(in Guid containerFormat, nint vendor, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IWICBitmapEncoder>))] out IWICBitmapEncoder encoder);
     void CreatePalette_Unbound();
-    void CreateFormatConverter(out IWICFormatConverter converter);
+    void CreateFormatConverter([MarshalUsing(typeof(UniqueComInterfaceMarshaller<IWICFormatConverter>))] out IWICFormatConverter converter);
     void CreateBitmapScaler_Unbound();
     void CreateBitmapClipper_Unbound();
     void CreateBitmapFlipRotator_Unbound();
-    void CreateStream(out IWICStream stream);
+    void CreateStream([MarshalUsing(typeof(UniqueComInterfaceMarshaller<IWICStream>))] out IWICStream stream);
     void CreateColorContext_Unbound();
     void CreateColorTransformer_Unbound();
     void CreateBitmap_Unbound();
@@ -26,7 +26,7 @@ internal partial interface IWICImagingFactory
     void CreateBitmapFromSourceRect_Unbound();
     void CreateBitmapFromMemory_Unbound();
     void CreateBitmapFromHBITMAP_Unbound();
-    void CreateBitmapFromHICON(nint hIcon, out IWICBitmapSource bitmap);
+    void CreateBitmapFromHICON(nint hIcon, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IWICBitmapSource>))] out IWICBitmapSource bitmap);
 }
 
 [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper)]
@@ -35,15 +35,15 @@ internal partial interface IWICBitmapDecoder
 {
     void QueryCapability_Unbound();
     void Initialize_Unbound();
-    void GetContainerFormat_Unbound();
+    void GetContainerFormat(out Guid containerFormat);
     void GetDecoderInfo_Unbound();
     void CopyPalette_Unbound();
     void GetMetadataQueryReader_Unbound();
     void GetPreview_Unbound();
     void GetColorContexts_Unbound();
     void GetThumbnail_Unbound();
-    void GetFrameCount_Unbound();
-    void GetFrame(uint index, out IWICBitmapFrameDecode frame);
+    void GetFrameCount(out uint count);
+    void GetFrame(uint index, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IWICBitmapFrameDecode>))] out IWICBitmapFrameDecode frame);
 }
 
 [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper)]
@@ -101,7 +101,7 @@ internal partial interface IWICBitmapEncoder
     void SetPalette_Unbound();
     void SetThumbnail_Unbound();
     void SetPreview_Unbound();
-    void CreateNewFrame(out IWICBitmapFrameEncode frame, nint encoderOptions);
+    void CreateNewFrame([MarshalUsing(typeof(UniqueComInterfaceMarshaller<IWICBitmapFrameEncode>))] out IWICBitmapFrameEncode frame, nint encoderOptions);
     void Commit();
     void GetMetadataQueryWriter_Unbound();
 }

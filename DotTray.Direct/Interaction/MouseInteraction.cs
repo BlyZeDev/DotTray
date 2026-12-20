@@ -12,7 +12,7 @@ public abstract class MouseInteraction : ItemInteraction
     /// <summary>
     /// The position of the pointer relative to the item, in DIPs
     /// </summary>
-    public required Pos Position { get; init; }
+    public required PosF Position { get; init; }
 
     /// <summary>
     /// The position of the pointer on the screen, in pixels

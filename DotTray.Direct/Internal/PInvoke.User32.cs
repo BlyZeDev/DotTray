@@ -140,8 +140,7 @@ internal static partial class PInvoke
     public static partial bool ReleaseCapture();
 
     [LibraryImport(User32, EntryPoint = "GetMessageW", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static partial bool GetMessage(out MSG message, nint hWnd, uint filterMin, uint filterMax);
+    public static partial int GetMessage(out MSG message, nint hWnd, uint filterMin, uint filterMax);
 
     [LibraryImport(User32, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

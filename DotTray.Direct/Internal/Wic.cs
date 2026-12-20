@@ -18,14 +18,15 @@ internal static unsafe class Wic
     private static readonly Guid ClsidImagingFactory = new Guid("cacaf262-9370-4615-a13b-9f5539da4c0a");
     private static readonly Guid IidImagingFactory = new Guid("ec5ec8a9-c395-4314-9c77-54d7a935ff70");
     private static readonly Guid PixelFormat32bppPBGRA = new Guid("6fddc324-4e03-4bfe-b185-3d77768dc910");
+    private static readonly Guid ContainerFormatIco = new Guid("a3a860c4-338f-4c17-919a-fba4b5628f21");
 
-    public static byte[] Load(string path, out int width, out int height) => Decode((factory, _) =>
+    public static ImageFrame[] Load(string path) => Decode((factory, _) =>
     {
         factory.CreateDecoderFromFilename(path, nint.Zero, GenericRead, MetadataCacheOnDemand, out var decoder);
         return decoder;
-    }, out width, out height);
+    });
 
-    public static byte[] Load(ReadOnlySpan<byte> data, out int width, out int height)
+    public static ImageFrame[] Load(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty) throw new InvalidDataException("The image data is empty");
 
@@ -43,11 +44,11 @@ internal static unsafe class Wic
                 factory.CreateDecoderFromStream(stream, nint.Zero, MetadataCacheOnDemand, out var decoder);
 
                 return decoder;
-            }, out width, out height);
+            });
         }
     }
 
-    public static byte[] LoadIcon(nint hIcon, out int width, out int height)
+    public static ImageFrame LoadIcon(nint hIcon)
     {
         var uninitialize = InitializeCom();
         IWICImagingFactory? factory = null;
@@ -58,7 +59,7 @@ internal static unsafe class Wic
             factory = CreateFactory();
             factory.CreateBitmapFromHICON(hIcon, out bitmap);
 
-            return CopyPremultiplied(factory, bitmap, out width, out height);
+            return CopyPremultiplied(factory, bitmap);
         }
         finally
         {
@@ -68,21 +69,40 @@ internal static unsafe class Wic
         }
     }
 
-    private static byte[] Decode(Func<IWICImagingFactory, List<object>, IWICBitmapDecoder> createDecoder, out int width, out int height)
+    private static ImageFrame[] Decode(Func<IWICImagingFactory, List<object>, IWICBitmapDecoder> createDecoder)
     {
         var uninitialize = InitializeCom();
         var owned = new List<object>();
         IWICImagingFactory? factory = null;
         IWICBitmapDecoder? decoder = null;
-        IWICBitmapFrameDecode? frame = null;
 
         try
         {
             factory = CreateFactory();
             decoder = createDecoder(factory, owned);
-            decoder.GetFrame(0, out frame);
 
-            return CopyPremultiplied(factory, frame, out width, out height);
+            decoder.GetContainerFormat(out var container);
+            decoder.GetFrameCount(out var count);
+
+            var frames = new ImageFrame[container == ContainerFormatIco ? (int)count : Math.Min((int)count, 1)];
+            if (frames.Length == 0) throw new InvalidDataException("The image has no frames");
+
+            for (var i = 0; i < frames.Length; i++)
+            {
+                IWICBitmapFrameDecode? frame = null;
+
+                try
+                {
+                    decoder.GetFrame((uint)i, out frame);
+                    frames[i] = CopyPremultiplied(factory, frame);
+                }
+                finally
+                {
+                    Com.Release(frame);
+                }
+            }
+
+            return frames;
         }
         catch (Exception ex) when (ex is COMException or ArgumentException)
         {
@@ -90,7 +110,6 @@ internal static unsafe class Wic
         }
         finally
         {
-            Com.Release(frame);
             Com.Release(decoder);
 
             foreach (var item in owned)
@@ -103,7 +122,7 @@ internal static unsafe class Wic
         }
     }
 
-    private static byte[] CopyPremultiplied(IWICImagingFactory factory, IWICBitmapSource frame, out int width, out int height)
+    private static ImageFrame CopyPremultiplied(IWICImagingFactory factory, IWICBitmapSource frame)
     {
         IWICFormatConverter? converter = null;
 
@@ -132,9 +151,7 @@ internal static unsafe class Wic
                 source.CopyPixels(nint.Zero, w * 4, (uint)size, buffer);
             }
 
-            width = (int)w;
-            height = (int)h;
-            return pixels;
+            return new ImageFrame(pixels, (int)w, (int)h);
         }
         finally
         {
@@ -156,11 +173,11 @@ internal static unsafe class Wic
 
         try
         {
-            return ComInterfaceMarshaller<IWICImagingFactory>.ConvertToManaged((void*)pointer)!;
+            return UniqueComInterfaceMarshaller<IWICImagingFactory>.ConvertToManaged((void*)pointer)!;
         }
         finally
         {
-            ComInterfaceMarshaller<IWICImagingFactory>.Free((void*)pointer);
+            UniqueComInterfaceMarshaller<IWICImagingFactory>.Free((void*)pointer);
         }
     }
 }

@@ -2,18 +2,16 @@
 
 using DotTray.Internal;
 using DotTray.Internal.Models;
-using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
-using System.Threading;
-using System.Threading.Tasks;
 
 /// <summary>
 /// An icon in the notification area of the taskbar
 /// </summary>
 /// <remarks>
 /// The icon runs on its own STA thread, which raises <see cref="Interacted"/> and calls the <see cref="Handler"/>. All members can be called from any thread.<br/>
-/// If a callback throws, <see cref="UnhandledException"/> is raised. If it isn't handled, the icon is removed and the exception ends the process
+/// If a callback throws, <see cref="UnhandledException"/> is raised. If it isn't handled, the icon is removed and the exception ends the process.<br/>
+/// If the process exits or crashes without <see cref="Dispose"/>, the icon is removed as well
 /// </remarks>
 public sealed partial class NotifyIcon : IDisposable
 {
@@ -38,7 +36,7 @@ public sealed partial class NotifyIcon : IDisposable
     /// <remarks>
     /// Can be used as the owner of other windows
     /// </remarks>
-    [EditorBrowsable(EditorBrowsableState.Never)]
+    [EditorBrowsable(EditorBrowsableState.Advanced)]
     public nint NativeWindowHandle => hWnd;
 
     /// <summary>
@@ -48,6 +46,14 @@ public sealed partial class NotifyIcon : IDisposable
     /// The handler is not disposed with the icon
     /// </remarks>
     public INotifyIconHandler Handler { get; }
+
+    /// <summary>
+    /// The current image of the icon
+    /// </summary>
+    /// <remarks>
+    /// Changed with <see cref="SetIcon(IconSource)"/>
+    /// </remarks>
+    public IconSource Icon => iconSource;
 
     /// <summary>
     /// The tooltip text, or <see langword="null"/> if there is none
@@ -175,10 +181,8 @@ public sealed partial class NotifyIcon : IDisposable
     /// </remarks>
     public void ReturnFocus()
     {
-        if (Volatile.Read(ref disposed) || hWnd == nint.Zero) return;
-
         var data = CreateData(0);
-        PInvoke.Shell_NotifyIcon(PInvoke.NIM_SETFOCUS, ref data);
+        if (data.hWnd != nint.Zero) Notify(PInvoke.NIM_SETFOCUS, ref data);
     }
 
     /// <summary>
