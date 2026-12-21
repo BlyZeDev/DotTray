@@ -10,7 +10,7 @@ using DotTray.Direct.Primitives;
 public sealed record ImageOptions
 {
     /// <summary>
-    /// Opaque with linear interpolation
+    /// All properties set to their default values
     /// </summary>
     public static readonly ImageOptions Default = new ImageOptions();
 

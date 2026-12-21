@@ -1,7 +1,7 @@
 ﻿[assembly: System.Runtime.Versioning.SupportedOSPlatform("windows")]
 namespace DotTrayTests;
 
-sealed class Program
+sealed class Program // These tests are mostly written by AI to focus on implementation itself
 {
     static async Task Main()
     {

@@ -4,21 +4,31 @@
 
 # DotTray
 
-**A lightweight, NativeAOT-ready Windows tray icon for .NET 10**
+**Lightweight, NativeAOT-ready Windows tray icons for .NET 10**
 
-[![NuGet](https://img.shields.io/nuget/v/DotTray?style=for-the-badge&logo=nuget&logoColor=white&logoSize=auto&label=NUGET%20Package&labelColor=%23101010&color=white)](https://www.nuget.org/packages/DotTray)
+[![DotTray on NuGet](https://img.shields.io/nuget/v/DotTray?style=for-the-badge&logo=nuget&logoColor=white&logoSize=auto&label=DotTray&labelColor=%23101010&color=white)](https://www.nuget.org/packages/DotTray)
+[![DotTray.Direct on NuGet](https://img.shields.io/nuget/v/DotTray.Direct?style=for-the-badge&logo=nuget&logoColor=white&logoSize=auto&label=DotTray.Direct&labelColor=%23101010&color=white)](https://www.nuget.org/packages/DotTray.Direct)
+
+**[📖 Documentation](https://github.com/BlyZeDev/DotTray/wiki)**
 
 </div>
 
 ---
 
-## Installation
+## Packages
+
+| Package | What it is |
+| --- | --- |
+| **DotTray** | The tray icon: icons, tooltips, balloons, interactions and a native Windows menu. No dependencies. |
+| **DotTray.Direct** | Custom popup menus drawn with Direct2D: themes, gradients, images, animations and your own items. Builds on DotTray. |
+
+Both are released together with the same version. Start with DotTray and add DotTray.Direct when the native menu isn't enough.
+
+## DotTray
 
 ```shell
 dotnet add package DotTray
 ```
-
-## Quickstart
 
 ```csharp
 using DotTray;
@@ -28,147 +38,80 @@ using var handler = new DefaultPopupMenuHandler();
 using var icon = NotifyIcon.Create(IconSource.FromFile("app.ico"), handler);
 
 icon.SetToolTip("My first tray icon");
-handler.Items.Add(new MenuItem { Text = "Exit", Clicked = _ => icon.Dispose() });
+handler.Items.Add(new CheckItem { Text = "&Start with Windows", Clicked = item => SaveAutoStart(item.IsChecked) });
+handler.Items.Add(new MenuItem { Text = "E&xit", Clicked = _ => icon.Dispose() });
 
-icon.WaitForCompletion(); // keeps a tray-only app alive until "Exit" is clicked
+icon.WaitForCompletion(); // blocks until Exit is clicked
 ```
 
-Left or right click the icon to open the menu. Keyboard users can open it with Enter, Space or the Menu key (Win+B focuses the tray).
+- **NativeAOT and trimming compatible**, talks to the Win32 shell API directly
+- **Live menu:** change items from any thread, even while the menu is open
+- **Dark mode** and **keyboard access**, like every native Windows menu
+- **Self-healing:** comes back after an Explorer restart, after sleep and when your app starts before the taskbar
+- **Balloons, tooltips, show/hide** and changing the icon at runtime
 
-## Features
+## DotTray.Direct
 
-- **NativeAOT and trimming compatible.** No WinForms, no WPF, no dependencies.
-- **Live menu:** change items from any thread, even while the menu is open.
-- **Dark mode** that follows the Windows theme.
-- **Keyboard accessible**, including access keys like `&File`.
-- **Self-healing:** the icon comes back after an Explorer restart, after sleep and when your app starts before the taskbar.
-- **Balloons, tooltips, show/hide** and changing the icon at runtime.
-
-## Icons
-
-```csharp
-var busy = IconSource.FromFile("busy.ico"); // or FromStream, FromBytes, FromHandle
-icon.SetIcon(busy);
+```shell
+dotnet add package DotTray.Direct
 ```
 
-| Source | Notes |
-| --- | --- |
-| `FromFile(path)` | Re-read every time it is applied |
-| `FromStream(stream)` / `FromBytes(data)` | Copied once |
-| `FromHandle(hIcon)` | You own the handle and keep it valid while the source is used |
-
-Sources are validated when created and can be reused, so create your status icons once and switch between them.
-
-> [!TIP]
-> Use an `.ico` with **16, 20, 24 and 32 px** images in **32-bit color**. DotTray picks the best size for the display scaling.
-
-**Icon id:** Windows remembers settings like *"always show this icon"* per icon. By default DotTray identifies an icon by your executable's path and its creation order, which keeps those settings across restarts as long as you create your icons in the same order. If you need a fixed identity, pass a `Guid` to `Create`. If Windows refuses it (eg. a second instance, or a different exe path), the icon is still shown and `icon.Id` is `null`.
-
-## The default menu
-
-`DefaultPopupMenuHandler` shows a native Windows menu built from its `Items`:
-
-| Item | |
-| --- | --- |
-| `MenuItem` | A clickable entry |
-| `CheckItem` | A check mark, toggled automatically before `Clicked` runs |
-| `SubmenuItem` | A nested menu, shown disabled while empty |
-| `SeparatorItem.Instance` | A separator line |
-
 ```csharp
-var status = new MenuItem { Text = "Status: Idle", IsDisabled = true };
-var autoStart = new CheckItem { Text = "&Start with Windows", Clicked = item => Save(item.IsChecked) };
-var more = new SubmenuItem { Text = "More", Items = { new MenuItem { Text = "About" }, new MenuItem { Text = "Help" } } };
+using DotTray;
+using DotTray.Direct;
+using DotTray.Direct.Imaging;
+using DotTray.Direct.Interaction;
+using DotTray.Direct.Items;
 
-handler.Items.AddRange([status, autoStart, SeparatorItem.Instance, more]);
+using var handler = new DirectPopupMenuHandler();
+using var icon = NotifyIcon.Create(IconSource.FromFile("app.ico"), handler);
 
-status.Text = "Status: Working..."; // from any thread, an open menu updates in place
-```
-
-An `&` marks the access key (`"&Open"`). Write `&&` for a plain `&`, or use `MenuItemBase.EscapeMnemonics(text)` for text you don't control.
-
-## Tooltips, visibility and balloons
-
-```csharp
-icon.SetToolTip("Hello!"); // null removes it
-icon.Hide();
-icon.Show();
-
-icon.ShowBalloon(new BalloonNotification
+handler.Menu.Items.Add<IconItem>(item =>
 {
-    Title = "Download finished",
-    Message = "Your file is ready.",
-    Icon = BalloonNotificationIcon.Info, // None, Info, Warning, Error or User (your tray icon)
-    NoSound = true,                      // optional, also Realtime and RespectQuietTime
+    item.Text = "Settings";
+    item.Icon = DirectImage.FromFile("settings.png");
+    item.ShortcutText = "Ctrl+,";
+    item.Interacted = interaction => interaction.OnActivated(_ => OpenSettings());
 });
+handler.Menu.Items.Add<SeparatorItem>();
+handler.Menu.Items.Add<MenuItem>(item =>
+{
+    item.Text = "Exit";
+    item.Interacted = interaction => interaction.OnActivated(_ => icon.Dispose());
+});
+
+icon.WaitForCompletion();
 ```
 
-Windows 10 and 11 show balloons as toast notifications.
+- **Looks like Windows 11** out of the box and follows light, dark and high contrast
+- **Every look is yours:** colors, gradients, fonts, corners, shadows and animations, per handler, menu or item
+- **Icons, check and radio items, shortcut hints and submenus** built in
+- **Custom items:** measure and draw your own with Direct2D, from badges to sliders
+- **Smooth and frugal:** animations run in the Windows compositor, and the GPU device is released when no menu was open for a minute
 
-## Interactions
+## Documentation
 
-```csharp
-icon.Interacted += args =>
-{
-    if (args.Type is IconInteractionType.BalloonUserClick) Console.WriteLine("Balloon clicked");
-};
-```
+The [wiki](https://github.com/BlyZeDev/DotTray/wiki) covers both packages:
 
-`IconInteractionType` covers mouse buttons and double clicks, `Select`/`KeySelect`/`ContextMenu`, balloon events and hover (`PopupOpen`/`PopupClose`). `args.MousePosition` is in screen coordinates.
-
-## Lifetime, threading and errors
-
-- **`Dispose()`** removes the icon immediately. It never blocks, so it's safe from any thread, including callbacks. It doesn't dispose the handler.
-- **`WaitForCompletion()` / `WaitForCompletionAsync()`** wait until the icon has stopped. Tray-only apps use it to stay alive; WPF, WinForms or service apps usually don't need it.
-- **Cancelling** the optional `CancellationToken` of `Create` stops the icon like `Dispose()`.
-- **On process exit** the icon is removed automatically, even without `Dispose()`.
-- **Exceptions in callbacks** stop the icon. If something is waiting in `WaitForCompletion`, the exception is thrown there and can be caught. Otherwise it ends the process.
-
-```csharp
-try
-{
-    await icon.WaitForCompletionAsync();
-}
-catch (Exception ex)
-{
-    // a callback threw
-}
-```
-
-> [!IMPORTANT]
-> Each icon runs on its own thread. `Clicked`, `Interacted` and handler methods run there, so marshal to your UI thread for WPF/WinForms and move long work to a `Task`.
-
-## Custom handlers
-
-| I want... | Use |
+| DotTray | DotTray.Direct |
 | --- | --- |
-| The native menu with different click behavior | Derive from `DefaultPopupMenuHandler` |
-| My own popup window or flyout | Derive from `PopupMenuHandler` |
-| Every raw interaction | Implement `INotifyIconHandler` |
+| [Getting Started](https://github.com/BlyZeDev/DotTray/wiki/DotTray-Getting-Started) | [Getting Started](https://github.com/BlyZeDev/DotTray/wiki/Direct-Getting-Started) |
+| [Icons](https://github.com/BlyZeDev/DotTray/wiki/DotTray-Icons) | [Menus and Items](https://github.com/BlyZeDev/DotTray/wiki/Direct-Menus-and-Items) |
+| [Native Menu](https://github.com/BlyZeDev/DotTray/wiki/DotTray-Native-Menu) | [Interaction](https://github.com/BlyZeDev/DotTray/wiki/Direct-Interaction) |
+| [Tooltips and Balloons](https://github.com/BlyZeDev/DotTray/wiki/DotTray-Tooltips-and-Balloons) | [Styling and Themes](https://github.com/BlyZeDev/DotTray/wiki/Direct-Styling-and-Themes) |
+| [Interactions](https://github.com/BlyZeDev/DotTray/wiki/DotTray-Interactions) | [Animations](https://github.com/BlyZeDev/DotTray/wiki/Direct-Animations) |
+| [Lifetime, Threading and Errors](https://github.com/BlyZeDev/DotTray/wiki/DotTray-Lifetime-Threading-and-Errors) | [Custom Items](https://github.com/BlyZeDev/DotTray/wiki/Direct-Custom-Items) |
+| [Custom Handlers](https://github.com/BlyZeDev/DotTray/wiki/DotTray-Custom-Handlers) | [More...](https://github.com/BlyZeDev/DotTray/wiki#dottraydirect) |
 
-```csharp
-// Left click opens the main window, right click still opens the menu
-public sealed class MainWindowHandler(Action openMainWindow) : DefaultPopupMenuHandler
-{
-    protected override void Show(NotifyIcon owner, MousePosition mousePosition) => openMainWindow();
-}
-
-// Full control over every interaction
-public sealed class QuickActionHandler : INotifyIconHandler
-{
-    public void HandleInteraction(NotifyIcon owner, NotifyIconInteractedEventArgs args)
-    {
-        if (args.Type is IconInteractionType.LeftButtonDoubleClick)
-            owner.ShowBalloon(new BalloonNotification { Title = "Hi", Message = "You double-clicked." });
-    }
-}
-```
-
-A `PopupMenuHandler` implements `Show` (left click, keyboard) and `ShowContext` (right click, Menu key); `ShowToolTip`/`HideToolTip` are optional hover hooks. If you use them, call `icon.SetToolTip(null)` so the default tooltip doesn't clash.
+Upgrading from 3.x? See [Upgrading to 4.0](https://github.com/BlyZeDev/DotTray/wiki/Upgrading-to-v4).
 
 ## Requirements
 
-- **.NET 10** or newer
-- **Windows**
+- .NET 10 or newer
+- Windows
+
+## License
+
+[MIT](https://github.com/BlyZeDev/DotTray/blob/master/LICENSE)
 
 <sub>📝 **Documentation notice:** This README was drafted with AI assistance. All content has been read and tested by me. If you spot an error or something unclear, please [open an issue](https://github.com/BlyZeDev/DotTray/issues).</sub>
