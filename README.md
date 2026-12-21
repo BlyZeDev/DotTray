@@ -103,8 +103,6 @@ The [wiki](https://github.com/BlyZeDev/DotTray/wiki) covers both packages:
 | [Lifetime, Threading and Errors](https://github.com/BlyZeDev/DotTray/wiki/DotTray-Lifetime-Threading-and-Errors) | [Custom Items](https://github.com/BlyZeDev/DotTray/wiki/Direct-Custom-Items) |
 | [Custom Handlers](https://github.com/BlyZeDev/DotTray/wiki/DotTray-Custom-Handlers) | [More...](https://github.com/BlyZeDev/DotTray/wiki#dottraydirect) |
 
-Upgrading from 3.x? See [Upgrading to 4.0](https://github.com/BlyZeDev/DotTray/wiki/Upgrading-to-v4).
-
 ## Requirements
 
 - .NET 10 or newer
